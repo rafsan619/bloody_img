@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "build:core": "node scripts/build-core.mjs",
+    "build:release": "node scripts/build-core.mjs --release",
+    "corpus": "node scripts/corpus.mjs",
+    "gate1": "npm run build:release && node scripts/gate1.mjs",
     "test:node": "node --test \"test/{core,files,engine}/**/*.test.ts\"",
     "check": "npm run build:core && blood check && blood test squeeze --engine vm && tsc && npm run test:node"
   },
@@ -13,6 +16,7 @@
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/pngjs": "6.0.5",
+    "binaryen": "134.0.0",
     "fast-check": "5.0.1",
     "jpeg-js": "0.4.4",
     "pngjs": "7.0.0",

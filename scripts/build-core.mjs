@@ -1,4 +1,5 @@
-// Builds the Blood module to build/core.wasm.
+// Builds the Blood module to build/core.wasm. With --release, also shrinks it
+// with wasm-opt to build/release.wasm, which is the one to measure and ship.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 
@@ -18,3 +19,11 @@ if (run.error) {
 }
 if (run.status !== 0) process.exit(run.status ?? 1);
 console.log(`${out}: ${statSync(out).size} bytes`);
+
+if (process.argv.includes('--release')) {
+  const small = 'build/release.wasm';
+  const features = ['simd', 'bulk-memory', 'nontrapping-float-to-int', 'sign-ext', 'mutable-globals', 'multivalue', 'reference-types'];
+  const opt = spawnSync(process.execPath, ['node_modules/binaryen/bin/wasm-opt', '-Oz', ...features.map((f) => `--enable-${f}`), out, '-o', small], { stdio: 'inherit' });
+  if (opt.status !== 0) process.exit(opt.status ?? 1);
+  console.log(`${small}: ${statSync(small).size} bytes`);
+}
