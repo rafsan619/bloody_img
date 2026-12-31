@@ -18,6 +18,8 @@ export type EncodeInfo = {
   method: 'lossless' | 'exact-palette' | 'reduced-palette' | 'jpeg';
   looksLikePhoto: boolean;
   colours: number;
+  /** Fully clear pixels in the opened file hid more than one colour. They are not in the new file. */
+  hidColours: boolean;
 };
 
 type Exports = {
@@ -133,6 +135,7 @@ export class Codec {
         method: METHOD[v.getUint8(4)] ?? 'lossless',
         looksLikePhoto: v.getUint8(5) === 1,
         colours: v.getUint8(6) + 1,
+        hidColours: v.getUint8(7) === 1,
       };
       try {
         const len = this.#call((x) => x.sq_out_len(out)) >>> 0;

@@ -184,7 +184,7 @@ test.describe('wording', () => {
     ['damaged', undefined, "This file is damaged and can't be opened."],
     ['too-many-pixels', { megapixels: 62 }, 'Too large (62 megapixels, limit 48). Make it smaller in another app first.'],
     ['too-many-bytes', undefined, 'This file is over 150 MB, the limit here.'],
-    ['webp-too-long', undefined, 'WebP allows 16,384 pixels per side. Choose PNG, or a smaller longest side.'],
+    ['webp-too-long', undefined, 'WebP allows 16,383 pixels per side. Choose PNG, or a smaller longest side.'],
     ['jpeg-too-long', undefined, 'JPEG allows 65,535 pixels per side. Choose PNG, or a smaller longest side.'],
     ['out-of-memory', undefined, 'Not enough memory. Close other tabs, then try again.'],
     ['crashed', undefined, "Couldn't finish this one. Try it again on its own."],

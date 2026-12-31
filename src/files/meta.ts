@@ -3,25 +3,40 @@
  *
  * Removal works from lists of what to keep, so anything unknown is dropped.
  * Files may be damaged or hostile: every length is checked against the bytes
- * that are left, and the only error thrown is RangeError.
+ * that are left, and damage is always a DamagedError.
  */
 import type { Kind } from '../engine/types.ts';
 import { ascii, crc32, join, startsWith, u16be, u16le, u24le, u32be, u32le } from './bytes.ts';
 
-export type Meta = { orientation: number; icc: Uint8Array | null; pngColour: Uint8Array | null; animated: boolean };
+export type Meta = {
+  orientation: number;
+  icc: Uint8Array | null;
+  pngColour: Uint8Array | null;
+  animated: boolean;
+  /** The pixels are stored exactly: always in PNG, never in JPEG, sometimes in WebP. */
+  lossless: boolean;
+};
 type NewMeta = { icc: Uint8Array | null; pngColour?: Uint8Array | null; orientation?: number };
 type Size = { width: number; height: number };
 
 const HEAD_BYTES = 256 * 1024;
-const MAX_PROFILE_BYTES = 16 * 1024 * 1024;
-const damaged = () => new RangeError('damaged picture');
+const MAX_PROFILE_BYTES = 16_000_000;
+
+/** The file is not what it should be. Not a RangeError, which is what running out of memory throws. */
+export class DamagedError extends Error {
+  constructor() {
+    super('damaged picture');
+    this.name = 'DamagedError';
+  }
+}
+const damaged = () => new DamagedError();
 
 /** Items up to the first damaged one, for readers that can work with part of a file. */
 function* readable<T>(items: Iterable<T>): Generator<T> {
   try {
     yield* items;
   } catch (e) {
-    if (!(e instanceof RangeError)) throw e;
+    if (!(e instanceof DamagedError)) throw e;
   }
 }
 
@@ -281,7 +296,7 @@ function stripJpeg(b: Uint8Array): Uint8Array {
 function profileSegments(icc: Uint8Array): Uint8Array[] {
   const most = 65_519;
   const count = Math.ceil(icc.length / most);
-  if (count > 255) throw new RangeError('colour profile too large for JPEG');
+  if (count > 255) throw new Error('colour profile too large for JPEG');
   return Array.from({ length: count }, (_, i) =>
     segment(0xe2, ascii('ICC_PROFILE\0'), Uint8Array.of(i + 1, count), icc.subarray(i * most, (i + 1) * most)),
   );
@@ -346,11 +361,12 @@ class ProfileParts {
 /**
  * A colour profile cut to the length it states, or null for something that is not one.
  * It has a 128-byte header marked "acsp", then a table of the tags inside it.
+ * No real profile is anywhere near the largest size allowed.
  */
 function cleanProfile(icc: Uint8Array | null): Uint8Array | null {
   if (!icc || icc.length < 132 || !startsWith(icc, 'acsp', 36)) return null;
   const length = u32be(icc, 0);
-  if (length < 132 || length > icc.length) return null;
+  if (length < 132 || length > icc.length || length > MAX_PROFILE_BYTES) return null;
   const table = 132 + 12 * u32be(icc, 128);
   if (table > length) return null;
   for (let at = 132; at < table; at += 12) {
@@ -412,8 +428,13 @@ function pngChunks(b: Uint8Array): Generator<Chunk> {
 function* sound(chunks: Iterable<Chunk>): Generator<Chunk> {
   const header: Header = { depth: 8, colourType: 6, colours: 0, animated: false };
   const seen = new Set<string>();
+  let pixels = false;
   for (const c of chunks) {
     if (!PNG_KEEP.has(c.type) || seen.has(c.type) || !wellFormed(c, header)) continue;
+    pixels ||= c.type === 'IDAT';
+    // Only this many frames, promised before the pixels, make a picture move. In a still
+    // one, the frames that no program shows are left out with it.
+    if (c.type === 'acTL' && (pixels || u32be(c.data, 0) < 2)) continue;
     if (!PNG_REPEATS.has(c.type)) seen.add(c.type);
     if (c.type === 'IHDR') {
       header.depth = c.data[8]!;
@@ -509,7 +530,8 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
       }
       parts.push(value);
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof RangeError) throw e; // no memory, which says nothing about the data
     return null;
   }
 }
@@ -717,7 +739,7 @@ const rgbOnly = (icc: Uint8Array | null) => (icc && startsWith(icc, 'RGB ', 16) 
 
 /** Reads what it can. A damaged file gives the details found before the damage. */
 export async function readMeta(bytes: Uint8Array, kind: Kind): Promise<Meta> {
-  const meta: Meta = { orientation: 1, icc: null, pngColour: null, animated: false };
+  const meta: Meta = { orientation: 1, icc: null, pngColour: null, animated: false, lossless: kind === 'png' };
   let icc: Uint8Array | null = null;
   // Only the first EXIF block counts, as in the decoders, whatever is in it.
   let exif: Uint8Array | null = null;
@@ -739,11 +761,14 @@ export async function readMeta(bytes: Uint8Array, kind: Kind): Promise<Meta> {
     if (colour.length) meta.pngColour = join(colour);
   } else {
     let profile: Uint8Array | null = null;
+    let picture: string | null = null;
     for (const p of readable(webpParts(bytes))) {
       if (p.type === 'EXIF') exif ??= p.data;
       else if (p.type === 'ICCP') profile ??= p.data;
       else if (p.type === 'VP8X' && ((p.data[0] ?? 0) & ANIMATION) !== 0) meta.animated = true;
+      else if (p.type === 'VP8 ' || p.type === 'VP8L') picture ??= p.type;
     }
+    meta.lossless = picture === 'VP8L';
     icc = cleanProfile(profile);
   }
 
@@ -811,7 +836,7 @@ export function readSize(head: Uint8Array, kind: Kind): Size | null {
     const size = findSize(head.subarray(0, HEAD_BYTES), kind);
     return size && size.width > 0 && size.height > 0 ? size : null;
   } catch (e) {
-    if (e instanceof RangeError) return null;
+    if (e instanceof DamagedError) return null;
     throw e;
   }
 }

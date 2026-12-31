@@ -78,10 +78,10 @@ function setup(o: { size?: number; memoryBudget?: number } = {}) {
 /** The picture id is not on the wire, so jobs are told apart by their quality setting. */
 const quality = (w: Fake) => w.job.settings.quality;
 
-test('peakBytes is 7, 8.5 and 12 bytes per pixel', () => {
-  assert.equal(peakBytes(1000, 'jpeg'), 7000);
-  assert.equal(peakBytes(1000, 'png'), 8500);
-  assert.equal(peakBytes(1000, 'webp'), 12000);
+test('peakBytes is 12, 17 and 21 bytes per pixel, and the file twice', () => {
+  assert.equal(peakBytes(1000, 'jpeg', 0), 12_000);
+  assert.equal(peakBytes(1000, 'png', 0), 17_000);
+  assert.equal(peakBytes(1000, 'webp', 500), 22_000);
 });
 
 test('no worker is made until there is work', () => {
@@ -120,9 +120,44 @@ test('never more than size at once', () => {
   assert.equal(t.workers.length, 2);
 });
 
+test('memory is estimated from the format asked for, and from the file size', () => {
+  const lives = (format: Settings['format'], bytes: number) => {
+    const t = setup({ size: 2, memoryBudget: 300e6 });
+    for (const id of [1, 2]) {
+      const f = new Blob(['x']);
+      Object.defineProperty(f, 'size', { value: bytes });
+      t.pool.add(id, f, { ...settings(), format }, { pixels: 10e6, kind: 'jpeg' });
+    }
+    return t.live().length;
+  };
+  assert.equal(lives('same', 0), 2); // 120 MB each
+  assert.equal(lives('jpeg', 0), 2);
+  assert.equal(lives('png', 0), 1); // 170 MB each
+  assert.equal(lives('webp', 0), 1);
+  assert.equal(lives('same', 15e6), 2); // 150 MB each
+  assert.equal(lives('same', 15.1e6), 1);
+});
+
+test('memory budget: a job over the budget gets a fresh worker, which is ended afterwards', () => {
+  const t = setup({ size: 2, memoryBudget: 50e6 });
+  t.add(1);
+  t.workers[0].ready();
+  t.workers[0].done();
+  t.add(2, { pixels: 5e6, kind: 'jpeg' }); // 60 MB
+  assert.ok(t.workers[0].terminated, 'not one that has worked before');
+  t.add(3);
+  assert.equal(t.workers.length, 2, 'alone');
+  t.workers[1].ready();
+  t.workers[1].done();
+  assert.ok(t.workers[1].terminated);
+  t.workers[2].ready();
+  t.workers[2].done();
+  assert.deepEqual(t.log, ['done 1', 'done 2', 'done 3']);
+});
+
 test('memory budget: two big WebP jobs run one after the other', () => {
   const t = setup({ size: 2, memoryBudget: 300e6 });
-  const big = { pixels: 20e6, kind: 'webp' as Kind };
+  const big = { pixels: 12e6, kind: 'webp' as Kind };
   t.add(1, big);
   t.add(2, big);
   t.add(3);
@@ -311,8 +346,8 @@ test('stuck job: a timer that fires before the clock says so waits for the rest'
 
 test('memory is given back: a worker that did a job above 128 MB is replaced', () => {
   const t = setup();
-  t.add(1, { pixels: 11e6, kind: 'webp' }); // 132 MB
-  t.add(2, { pixels: 18e6, kind: 'jpeg' }); // 126 MB
+  t.add(1, { pixels: 6.2e6, kind: 'webp' }); // 130 MB
+  t.add(2, { pixels: 10.5e6, kind: 'jpeg' }); // 126 MB
   t.add(3);
   t.workers[0].ready();
   t.workers[0].done();
@@ -512,7 +547,7 @@ describe('a worker that cannot start', () => {
 });
 
 describe('memory kept by idle workers', () => {
-  const webp = (megabytes: number) => ({ pixels: (megabytes * 1e6) / 12, kind: 'webp' as Kind });
+  const webp = (megabytes: number) => ({ pixels: (megabytes * 1e6) / 21, kind: 'webp' as Kind });
 
   test('idle workers are ended until the next job fits', () => {
     const t = setup({ size: 4, memoryBudget: 300e6 });
@@ -633,8 +668,8 @@ describe('details', () => {
 
   for (const pixels of [NaN, Infinity, 0, -5]) {
     test(`an estimate of ${pixels} pixels counts as the largest allowed`, () => {
-      const t = setup({ size: 2, memoryBudget: 600e6 });
-      t.add(1, { pixels, kind: 'webp' }); // 576 MB at 48 million pixels
+      const t = setup({ size: 2, memoryBudget: 1050e6 });
+      t.add(1, { pixels, kind: 'webp' }); // 1,008 MB at 48 million pixels
       t.add(2, { pixels: 3e6, kind: 'webp' });
       assert.equal(t.workers.length, 1);
       t.workers[0].ready();
@@ -785,7 +820,7 @@ test('every added job ends exactly once, whatever happens', async () => {
       };
       const job = (i: number, e: { pixels: number; kind: Kind }) => {
         open.set(i, ++token);
-        peaks.set(token, peakBytes(e.pixels > 0 ? e.pixels : 48e6, e.kind));
+        peaks.set(token, peakBytes(e.pixels > 0 ? e.pixels : 48e6, e.kind, file.size));
         return { id: i, file, settings: settings(token), estimate: e };
       };
       const add = (i: number, e = { pixels: 1e6, kind: 'jpeg' as Kind }) => {

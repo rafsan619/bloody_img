@@ -3,7 +3,8 @@
 import type { FromWorker, WorkerLike } from './protocol.ts';
 import type { FailCode, FailDetail, JobEvents, Kind, Limits, Settings } from './types.ts';
 
-const BYTES_PER_PIXEL: Record<Kind, number> = { jpeg: 7, png: 8.5, webp: 12 };
+// About the most the module was seen to use, by the format it saves.
+const BYTES_PER_PIXEL: Record<Kind, number> = { jpeg: 12, png: 17, webp: 21 };
 // A worker that has grown past this is ended, the only way to get its memory back.
 const RECYCLE_ABOVE = 128e6;
 // A new worker that has not said `ready` by now never will.
@@ -13,10 +14,12 @@ const FAILED_STARTS = 3;
 // A timer this late means the computer slept or the page was frozen, not that a worker hung.
 const LATE_MS = 5_000;
 
-export function peakBytes(pixels: number, kind: Kind): number {
-  return pixels * BYTES_PER_PIXEL[kind];
+/** Memory one job needs. The file itself is there twice: in the worker and in the module. */
+export function peakBytes(pixels: number, output: Kind, fileBytes: number): number {
+  return pixels * BYTES_PER_PIXEL[output] + 2 * fileBytes;
 }
 
+/** `kind` is what the file is now. */
 type Estimate = { pixels: number; kind: Kind };
 type NewJob = { id: number; file: Blob; settings: Settings; estimate: Estimate };
 type Job = {
@@ -102,7 +105,7 @@ export class Pool {
     const pixels = Number.isFinite(estimate.pixels) && estimate.pixels > 0 ? estimate.pixels : maxPixels;
     this.#queue.push({
       id, file, settings,
-      peak: peakBytes(pixels, estimate.kind),
+      peak: peakBytes(pixels, settings.format === 'same' ? estimate.kind : settings.format, file.size),
       limitMs: 20_000 + (3_000 * Math.min(pixels, maxPixels)) / 1e6,
     });
   }
@@ -147,7 +150,8 @@ export class Pool {
       if (bytes + held + Math.max(reuse?.held ?? 0, job.peak) > this.#memoryBudget) {
         let victim: Slot | undefined;
         for (const slot of spare) if (slot.held > (victim?.held ?? 0)) victim = slot;
-        if (!victim && reuse && reuse.held > job.peak) victim = reuse;
+        // A job over the whole budget starts with nothing left over from others.
+        if (!victim && reuse && reuse.held > (job.peak > this.#memoryBudget ? 0 : job.peak)) victim = reuse;
         if (victim) {
           this.#retire(victim);
           continue;
@@ -239,12 +243,12 @@ export class Pool {
       return;
     }
     if (message.t === 'done') {
-      this.#free(slot, job.peak > RECYCLE_ABOVE);
+      this.#free(slot, this.#isBig(job));
       this.#emit(() => this.#events.onDone(job.id, message.result));
       this.#pump();
     } else {
       const broken = message.code === 'crashed' || message.code === 'out-of-memory';
-      this.#fail(slot, message.code, message.detail, broken || job.peak > RECYCLE_ABOVE);
+      this.#fail(slot, message.code, message.detail, broken || this.#isBig(job));
     }
   }
 
@@ -259,6 +263,10 @@ export class Pool {
       this.#startFailed();
     } else if (job) this.#emit(() => this.#events.onFail(job.id, code, detail));
     this.#pump();
+  }
+
+  #isBig(job: Job): boolean {
+    return job.peak > Math.min(RECYCLE_ABOVE, this.#memoryBudget);
   }
 
   #free(slot: Slot, retire: boolean): void {

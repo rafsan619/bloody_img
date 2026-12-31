@@ -28,7 +28,7 @@
 
 1. **A CMYK or grey JPEG with its own colour profile:** the output is RGB, so the old profile must be dropped or colours go badly wrong. Pinned in Task 8.
 2. **A file whose name lies** (a PNG called `.jpg`): handled by its real type, and saved with the right ending. Pinned in Tasks 9 and 11.
-3. **Very long, thin pictures** (1 by 20,000 pixels): PNG and JPEG work. WebP stops at 16,384 per side and must say so instead of failing vaguely. Pinned in Task 11.
+3. **Very long, thin pictures** (1 by 20,000 pixels): PNG and JPEG work. WebP stops at 16,383 per side and must say so instead of failing vaguely. Pinned in Task 11.
 4. **Files with the same name** from different folders, or differing only in capitals: all survive in the zip on Windows and Mac. Pinned in Task 9.
 5. **Changing a setting halfway through a batch:** no row ever shows a result from the old setting as final. Pinned in Task 10.
 
@@ -585,7 +585,7 @@ export function message(code: FailCode, detail: FailDetail | undefined, engine: 
 | `too-many-pixels`, phone | Too large for this phone (62 megapixels, limit 24). Try it on a computer. |
 | `too-many-pixels`, computer | Too large (62 megapixels, limit 48). Make it smaller in another app first. |
 | `too-many-bytes` | This file is over 150 MB, the limit here. (or 40 MB) |
-| `webp-too-long` | WebP allows 16,384 pixels per side. Choose PNG, or a smaller longest side. |
+| `webp-too-long` | WebP allows 16,383 pixels per side. Choose PNG, or a smaller longest side. |
 | `jpeg-too-long` | JPEG allows 65,535 pixels per side. Choose PNG, or a smaller longest side. |
 | Too many files, phone | 50 at a time on phones. Drop the rest when these are done. |
 | Too many files, computer | 500 at a time. Drop the rest when these are done. |
@@ -645,7 +645,7 @@ export function message(code: FailCode, detail: FailDetail | undefined, engine: 
 
 - [ ] **Step 2: Run `npm run check`.** Expected: FAIL.
 - [ ] **Step 3: Extend `sq_encode`** to follow the spec's format table. PNG below 100: try `palette.exact`, else `palette.choose(img, max_error(quality))` then `palette_map.apply` with strength 0 when `is_flat`, otherwise 10. Lossless candidates are `png_out.write_truecolour` and `image.png_encode`. Return the smallest. Set looks-like-photo when there is no exact palette and `choose` gave `.None`. WebP: the same palette step, then `to_image` and `webp_encode`. JPEG: add `jpeg_opt.optimise`, and use the plain JPEG if it gives `.None`.
-- [ ] **Step 4: Implement `runJob`** in this order: size limit, `sniff`, `inspect`, pixel limit, `readMeta`, animated check (return `stripPrivate`), open, resize, turn, side limits (WebP 16,384, JPEG 65,535), encode, `addMeta`, then the kept rule. The kept rule applies only when the output kind equals the source kind and the size did not change: unless the result is at least 2% smaller than `stripPrivate(original)`, return that instead. When the kind or size did change and the result is larger, add `bigger-than-original`. Turn the pixels when the source is JPEG or the format changes; otherwise pass `orientation` to `addMeta`. `maxEdge` applies to the longer side, so the order of resize and turn does not matter. Error mapping: `internal` becomes `crashed`, `too-big` becomes `too-many-pixels`, and the rest keep their names. `worker.ts` maps messages to `runJob` and catches everything, including rejected promises, so each job always gets `done` or `fail`.
+- [ ] **Step 4: Implement `runJob`** in this order: size limit, `sniff`, `inspect`, pixel limit, `readMeta`, animated check (return `stripPrivate`), open, resize, turn, side limits (WebP 16,383, JPEG 65,535), encode, `addMeta`, then the kept rule. The kept rule applies only when the output kind equals the source kind and the size did not change: unless the result is at least 2% smaller than `stripPrivate(original)`, return that instead. When the kind or size did change and the result is larger, add `bigger-than-original`. Turn the pixels when the source is JPEG or the format changes; otherwise pass `orientation` to `addMeta`. `maxEdge` applies to the longer side, so the order of resize and turn does not matter. Error mapping: `internal` becomes `crashed`, `too-big` becomes `too-many-pixels`, and the rest keep their names. `worker.ts` maps messages to `runJob` and catches everything, including rejected promises, so each job always gets `done` or `fail`.
 - [ ] **Step 5: Run `npm run build:core` and `npm run check`.** Expected: PASS.
 - [ ] **Step 6: Commit** `feat: full compression pipeline`
 - [ ] **Step 7: Gate 2.** `gate2.mjs` compares ours with `sharp(...).png({ palette: true, quality: 80, effort: 10 })` on the ten screenshots, with both SSIMs in the table. Pass: total size at most 1.05 times sharp's, average SSIM no lower than sharp's. Also report, without a pass mark: module size (the owner sets the final limit here); JPEG size against sharp's `mozjpeg: true` at matching SSIM, and milliseconds per megapixel.

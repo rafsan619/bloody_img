@@ -73,7 +73,7 @@ export function message(code: FailCode, detail: FailDetail | undefined, { phone,
         : `Too large (${size}). Make it smaller in another app first.`;
     }
     case 'too-many-bytes': return `This file is over ${formatSize(limits.maxBytes)}, the limit here.`;
-    case 'webp-too-long': return 'WebP allows 16,384 pixels per side. Choose PNG, or a smaller longest side.';
+    case 'webp-too-long': return 'WebP allows 16,383 pixels per side. Choose PNG, or a smaller longest side.';
     case 'jpeg-too-long': return 'JPEG allows 65,535 pixels per side. Choose PNG, or a smaller longest side.';
     case 'out-of-memory': return 'Not enough memory. Close other tabs, then try again.';
     case 'crashed':

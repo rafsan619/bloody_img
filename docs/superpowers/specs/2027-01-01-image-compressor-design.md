@@ -77,10 +77,10 @@ HEIC is left out because only Safari can open it, and reading pixels back throug
 | Output | Quality 1-99 | Quality 100 |
 |---|---|---|
 | PNG | Smallest of: exact palette, reduced palette if it meets the quality target, lossless | Smallest of exact palette and lossless |
-| WebP | Reduced palette if it meets the target, then lossless WebP | Lossless WebP |
+| WebP | Smaller of: reduced palette if it meets the target, lossless. Both saved as lossless WebP | Lossless WebP |
 | JPEG | On white, 4:2:0 below 90 and 4:4:4 from 90, then optimised tables | Same, 4:4:4 |
 
-If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly, and its row says: "This looks like a photo. JPEG would be much smaller."
+If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly. If the output is a PNG of at least 1 byte per pixel, its row also says: "This looks like a photo. JPEG would be much smaller." A smooth drawing can have too many colours too, but its lossless file is tiny, so it gets no such advice.
 
 **Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](../../results/palette-tuning.md). A pixel counts 4 times for each of its four neighbours with the same colour, because a changed colour shows most in even areas. Small details that would clearly change colour, such as a red badge, get their own place in the palette while there is room.
 
@@ -90,11 +90,12 @@ If 256 colours miss the quality target but their error is at most 10310, all 256
 
 ### Rules that protect people's pictures
 
-- **Kept originals.** If no resize or format change was asked for and the result is not at least 2% smaller, return the original with private details removed.
+- **Kept originals.** If no resize or format change was asked for and the result is not at least 2% smaller, return the original with private details removed. The one exception is the next rule.
+- **Erased colours.** A fully clear pixel can still hold the colour of what someone erased. These colours are never written to a new file. If a PNG or lossless WebP holds more than one such colour, the original is not kept: our file is returned even when it is larger, and its row says so. A single colour under every clear pixel is common and shows nothing, so it doesn't count. Not covered when kept: lossy WebP, where such colours are always left over from saving, and animated files.
 - **Private details** (EXIF including GPS, XMP, IPTC, comments, and anything hidden after the end of the picture) are always removed, also from kept originals.
-- **Colour profiles** are copied across when they are RGB profiles. CMYK and grey profiles are dropped, because the output pixels are RGB.
+- **Colour profiles** are copied across when they are RGB profiles of at most 16 MB. CMYK and grey profiles are dropped, because the output pixels are RGB.
 - **Orientation.** For JPEG sources and format changes, the pixels are turned. For PNG to PNG and WebP to WebP, a minimal orientation tag is carried over, so the picture looks the same wherever the original did.
-- **Animated PNG and WebP** are returned unchanged apart from private details, with a note.
+- **Animated PNG and WebP** are returned unchanged apart from private details, with a note. A PNG that has only one frame, or announces its frames after the pixels, is a still picture.
 - **File type** is decided by the bytes, never by the name.
 
 ### Limits
@@ -107,7 +108,14 @@ If 256 colours miss the quality target but their error is at most 10310, all 256
 | Workers | 1 | processor threads minus 1, between 1 and 4 |
 | Total estimated memory | 300 MB | 1 GB |
 
-Blood's library has a hard stop at about 67 million pixels. Memory per pixel, worked out from source: JPEG 7 bytes, PNG 8.5, WebP 12. The phone numbers are estimates until tested on a real iPhone.
+Blood's library has a hard stop at about 67 million pixels. One side can be at most 16,383 pixels in WebP and 65,535 in JPEG.
+
+Memory for one picture is estimated as twice its file size, plus this much per pixel by the format it is saved as: JPEG 12 bytes, PNG 17, WebP 21. The most measured, without the file, was 12.1, 16.6 and 20.1. A picture that needs more than the total runs alone, in a new worker that is ended afterwards. The phone numbers are estimates until tested on a real iPhone.
+
+### Known limits
+
+- **PNG colour chunks.** A PNG can describe its colours with gAMA, cHRM or cICP chunks instead of a profile. JPEG and WebP have no place for these, so converting such a file loses them and its colours can shift. These files are rare. For version 2: build a small profile from those chunks.
+- **CMYK pictures** are converted to RGB without colour management, so their colours are approximate.
 
 ### Privacy that can be checked
 

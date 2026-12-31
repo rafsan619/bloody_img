@@ -1,3 +1,88 @@
 namespace squeeze.tests
 
+const CAPS: image.Caps = image.Caps { max_pixels: 1_000_000, max_chunks: 100 }
+
 test "abi version" { assert squeeze.sq_abi() == 1 }
+
+/// 24 by 16. The left third is fully clear, over red that can't be seen.
+fn erased(colours: u32) -> image.Image {
+    let pixels: Vec<u8> = []
+    let x: u32 = 1
+    for i in 0..384u32 {
+        x = (x * 1103 + 12345) % 65_521
+        if i % 24 < 8 {
+            pixels.push_bytes([250u8, (i % 256).to_u8(), 9, 0])
+        } else {
+            let c = (x >> 4) % colours
+            pixels.push_bytes([0u8, (c * 37 % 256).to_u8(), (c * 91 % 256).to_u8(), 255])
+        }
+    }
+    image.Image { w: 24, h: 16, pixels: move pixels }
+}
+
+/// Wipes, saves, checks the method, photo mark and colours, and opens the result again.
+fn saved(img: view image.Image, format: u32, quality: u32, method: u8, photo: bool, colours: u64) -> Option<image.Image> {
+    let opened = image.Image { w: img.w, h: img.h, pixels: img.pixels.clone() }
+    let _ = squeeze.clear_hidden(mut opened)
+    let .Ok(made) = squeeze.encode_any(opened, format, quality) else { return .None }
+    if made.method != method || made.photo != photo || made.colours != colours { return .None }
+    try { .Some(image.decode(made.bytes, CAPS)?) } catch { _ => .None }
+}
+
+/// The same picture, with nothing left under the clear pixels.
+fn same_and_clean(got: Option<image.Image>, img: view image.Image) -> bool {
+    let .Some(back) = got else { return false }
+    if back.pixels.len() != img.pixels.len() { return false }
+    for i in 0..img.pixels.len() / 4 {
+        let c = std.bytes.load_u32_le(img.pixels, i * 4)
+        if std.bytes.load_u32_le(back.pixels, i * 4) != (if c >> 24 == 0 { 0 } else { c }) { return false }
+    }
+    true
+}
+
+test "few colours stay exact, and hidden ones are wiped" {
+    let img = erased(20)
+    // 20 colours and the clear one.
+    assert same_and_clean(saved(img, 1, 80, 1, false, 21), img)
+    assert same_and_clean(saved(img, 1, 100, 1, false, 21), img)
+    assert same_and_clean(saved(img, 4, 80, 1, false, 21), img)
+    assert same_and_clean(saved(img, 4, 100, 0, false, 0), img)
+}
+
+/// Noise, from a fixed start.
+fn noise() -> image.Image {
+    let pixels: Vec<u8> = []
+    let x: u32 = 1
+    for i in 0..1600u32 {
+        x = (x * 1103 + 12345) % 65_521
+        pixels.push(if i % 4 == 3 { 255 } else { (x >> 4 & 255).to_u8() })
+    }
+    image.Image { w: 20, h: 20, pixels: move pixels }
+}
+
+test "a photo is saved whole, and marked unless quality is 100" {
+    let img = noise()
+    for format in [1u32, 4] {
+        assert same_and_clean(saved(img, format, 99, 0, true, 0), img)
+        assert same_and_clean(saved(img, format, 100, 0, false, 0), img)
+    }
+    assert saved(img, 2, 99, 3, false, 0) is .Some(_)
+}
+
+fn pixels(colours: [u32]) -> image.Image {
+    let img = image.Image { w: colours.len().to_u32(), h: 1, pixels: Vec.filled(colours.len() * 4, 0) }
+    for i in 0..colours.len() { img.pixels.put_u32_le(i * 4, colours[i]) }
+    img
+}
+
+test "only several hidden colours can show what was erased" {
+    let img = pixels([0xff00_0001, 0x00ff_ffff, 0xff00_0002, 0x00ff_ffff])
+    assert !squeeze.clear_hidden(mut img)
+    assert img.pixels[4] == 0
+    assert !squeeze.clear_hidden(mut img)
+    let img = pixels([0x00ff_ffff, 0xff00_0001, 0x00ff_fffe])
+    assert squeeze.clear_hidden(mut img)
+    assert img.pixels[0] == 0 && img.pixels[8] == 0 && img.pixels[4] == 1
+    let img = pixels([0x0100_0001, 0x0100_0002])
+    assert !squeeze.clear_hidden(mut img)
+}

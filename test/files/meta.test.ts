@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import sharp from 'sharp';
-import { addMeta, readMeta, readSize, stripPrivate } from '../../src/files/meta.ts';
+import { addMeta, DamagedError, readMeta, readSize, stripPrivate } from '../../src/files/meta.ts';
 import { sniff } from '../../src/files/sniff.ts';
 import type { Kind } from '../../src/engine/types.ts';
 import {
@@ -191,7 +191,7 @@ test('nothing to strip: a clean file comes back byte for byte', async () => {
 });
 
 test('the wrong kind is refused', async () => {
-  for (const kind of kinds) assert.throws(() => stripPrivate(latin('not a picture at all'), kind), RangeError);
+  for (const kind of kinds) assert.throws(() => stripPrivate(latin('not a picture at all'), kind), DamagedError);
 });
 
 test('orientation is read in both byte orders', async () => {
@@ -274,6 +274,21 @@ test('a damaged or enormous PNG profile is left out', async () => {
   }
 });
 
+test('a profile over 16 MB is left out of every format', async () => {
+  for (const file of [await jpeg(), await png(), await webp()]) {
+    const kind = kindOf(file);
+    for (const [size, kept] of [[16_000_000, true], [16_000_001, false]] as const) {
+      const big = await addMeta(file, kind, { icc: await profile(size) });
+      assert.equal((await readMeta(big, kind)).icc?.length, kept ? size : undefined, `${kind} ${size}`);
+    }
+  }
+});
+
+test('only pictures stored without loss are called lossless', async () => {
+  const lossless = async (file: Buffer) => (await readMeta(file, kindOf(file))).lossless;
+  assert.deepEqual([await lossless(await png()), await lossless(await webp({ lossless: true })), await lossless(await webp()), await lossless(await jpeg())], [true, true, false, false]);
+});
+
 test('PNG colour chunks are carried to PNG only', async () => {
   const gama = pngChunk('gAMA', Buffer.from([0, 0, 0xb1, 0x8f]));
   const chrm = pngChunk('cHRM', Buffer.alloc(32, 1));
@@ -326,9 +341,18 @@ test('addMeta writes orientation, and a WebP header with the right size and alph
 test('animation is noticed', async () => {
   assert.equal((await readMeta(corpus('odd-animated.webp'), 'webp')).animated, true);
   assert.equal((await readMeta(corpus('odd-lossy.webp'), 'webp')).animated, false);
-  const actl = pngChunk('acTL', Buffer.alloc(8, 1));
+  const frames = (n: number) => pngChunk('acTL', Buffer.from([0, 0, 0, n, 0, 0, 0, 0]));
+  const actl = frames(2);
   assert.equal((await readMeta(inPng(await png(), actl), 'png')).animated, true);
   assert.equal((await readMeta(await png(), 'png')).animated, false);
+  // One frame doesn't move, and after the pixels it is too late to say there are more.
+  const plain = await png();
+  const late = Buffer.concat([plain.subarray(0, -12), actl, plain.subarray(-12)]);
+  for (const still of [inPng(plain, frames(1)), inPng(plain, frames(0)), late]) {
+    assert.equal((await readMeta(still, 'png')).animated, false);
+    // A still picture has no use for frames, which could hide something.
+    assert.deepEqual(Buffer.from(stripPrivate(still, 'png')), Buffer.from(stripPrivate(plain, 'png')));
+  }
   assert.equal((await readMeta(await jpeg(), 'jpeg')).animated, false);
 });
 
@@ -368,7 +392,7 @@ async function samples(): Promise<[Kind, Buffer][]> {
 }
 
 async function survive(kind: Kind, bytes: Uint8Array) {
-  const only = (e: unknown) => assert.ok(e instanceof RangeError, `${kind}: ${e}`);
+  const only = (e: unknown) => assert.ok(e instanceof DamagedError, `${kind}: ${e}`);
   readSize(bytes.subarray(0, 256 * 1024), kind);
   try { clean(stripPrivate(bytes, kind)); } catch (e) { only(e); }
   await readMeta(bytes, kind).catch(only);
@@ -393,7 +417,7 @@ test('damaged input: random bytes changed', { timeout: 60_000 }, async () => {
         b[next(round % 2 ? b.length : Math.min(200, b.length))] = value;
       }
       // Changed bytes may rename a chunk, so only the kind of failure is checked here.
-      const only = (e: unknown) => assert.ok(e instanceof RangeError, `${kind} ${round}: ${e}`);
+      const only = (e: unknown) => assert.ok(e instanceof DamagedError, `${kind} ${round}: ${e}`);
       readSize(b, kind);
       try { stripPrivate(b, kind); } catch (e) { only(e); }
       await readMeta(b, kind).catch(only);

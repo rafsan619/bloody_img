@@ -19,7 +19,8 @@ priv const WEBP: u32 = 4
 priv const MAX_CHUNKS: u64 = 1_000_000
 priv const WHITE: u32 = 0x00ff_ffff
 
-struct Pic { img: image.Image }
+/// `erased` when clear pixels hid several colours in the file it came from.
+struct Pic { img: image.Image, erased: bool }
 struct Out { bytes: Vec<u8> }
 
 /// Version of the exported interface. Raise it when a signature changes.
@@ -83,6 +84,27 @@ pub fn sq_inspect(bytes: [u8], mut out: [u8]) -> i32 {
     }
 }
 
+/// Wipes colours that can't be seen because their pixel is fully clear. They may be
+/// something the person erased. Done once, before anything can spread or save them.
+/// True if there were several: one colour everywhere shows nothing of what was there.
+pub fn clear_hidden(mut img: image.Image) -> bool {
+    let px = img.pixels.view_of_mut()
+    let first = std.u32.MAX
+    let several = false
+    let at: u64 = 0
+    while at + 4 <= px.len() {
+        let c = std.bytes.load_u32_le(px, at)
+        if c >> 24 == 0 {
+            // No clear pixel is all ones, so that stands for none so far.
+            if first == std.u32.MAX { first = c }
+            if c != first { several = true }
+            std.bytes.store_u32_le_slice(mut px, at, 0)
+        }
+        at += 4
+    }
+    several
+}
+
 /// Opens a picture and returns its handle, or 0 with the reason in `status`.
 @export("sq_decode")
 pub fn sq_decode(bytes: [u8], max_pixels: u32, mut status: [u8]) -> u64 {
@@ -98,7 +120,8 @@ pub fn sq_decode(bytes: [u8], max_pixels: u32, mut status: [u8]) -> u64 {
             return 0u64
         }
     }
-    match std.hot.try_box_new<Pic>(Pic { img: move img }) {
+    let erased = clear_hidden(mut img)
+    match std.hot.try_box_new<Pic>(Pic { img: move img, erased }) {
         .Ok(handle) => { put_status(mut status, OK); handle },
         .Err(_) => { put_status(mut status, NO_ROOM); 0u64 },
     }
@@ -144,15 +167,107 @@ pub fn sq_turn(pic: u64, orientation: u32) -> i32 {
     std.hot.try_with_box_mut<Pic, i32>(pic) { mut p => turn_pic(mut p, orientation) } ?? BAD_HANDLE
 }
 
-priv fn encode_jpeg(img: view image.Image, quality: u32) -> Vec<u8> fails { image.Error } {
+// How a file was saved, numbered as in src/core/codec.ts.
+priv const LOSSLESS: u8 = 0
+priv const EXACT_PALETTE: u8 = 1
+priv const REDUCED_PALETTE: u8 = 2
+priv const JPEG_METHOD: u8 = 3
+
+/// A saved file and what to tell the page about it. `colours` is 0 without a palette.
+pub struct Saved { bytes: Vec<u8>, method: u8 = LOSSLESS, photo: bool = false, colours: u64 = 0 }
+
+priv enum Palettes {
+    Exact(squeeze.png_out.Indexed),
+    Reduced(squeeze.png_out.Indexed),
+    /// Too many colours, and reducing them was not asked for.
+    Unwanted,
+    /// Too many colours to reduce without it showing.
+    Photo,
+}
+
+/// The picture in at most 256 colours, if it has no more or `quality` lets it lose some.
+/// An exact palette is never reduced further, so saving a result again loses nothing more.
+priv fn palette_for(img: view image.Image, quality: u32) -> Palettes {
+    match squeeze.palette.exact(img) {
+        .Some(ix) => return .Exact(move ix),
+        .None => {},
+    }
+    if quality >= 100 { return .Unwanted }
+    let .Some(pal) = squeeze.palette.choose(img, squeeze.palette.max_error(quality)) else { return .Photo }
+    .Reduced(squeeze.palette_map.apply(img, pal, squeeze.palette_map.strength_for(img)))
+}
+
+/// The smaller of the palette file, if there is one, and the lossless file.
+priv fn encode_png(img: view image.Image, quality: u32) -> Saved {
+    let level = squeeze.png_out.level_for(img.pixels.len() / 4)
+    let small = Saved { bytes: [] }
+    match palette_for(img, quality) {
+        .Exact(ix) => {
+            small = Saved { bytes: squeeze.png_out.write_indexed(ix, level) ?? [], method: EXACT_PALETTE, colours: ix.palette.len() }
+        },
+        .Reduced(ix) => {
+            small = Saved { bytes: squeeze.png_out.write_indexed(ix, level) ?? [], method: REDUCED_PALETTE, colours: ix.palette.len() }
+        },
+        .Unwanted => {},
+        .Photo => { small.photo = true },
+    }
+    let whole = squeeze.png_out.write_truecolour(img, level)
+    if small.bytes.len() > 0 && small.bytes.len() <= whole.len() { return small }
+    Saved { bytes: move whole, photo: small.photo }
+}
+
+/// Takes the reduced picture, so that it is gone before the next copy is made.
+priv fn webp_from(move ix: squeeze.png_out.Indexed) -> Vec<u8> fails { image.Error } {
+    let fewer = squeeze.palette_map.to_image(ix)
+    // Copied to a buffer of its own size: the encoder leaves a lot of room behind it.
+    let roomy = image.webp_encode(fewer)?
+    roomy.view_of().to_vec()
+}
+
+/// The smaller of the reduced file, if there is one, and the lossless file.
+/// Blood's encoder makes its own palette when there are at most 256 colours.
+priv fn encode_webp(img: view image.Image, quality: u32) -> Saved fails { image.Error } {
+    let small = Saved { bytes: [] }
+    if quality < 100 {
+        match palette_for(img, quality) {
+            .Exact(ix) => {
+                small.method = EXACT_PALETTE
+                small.colours = ix.palette.len()
+            },
+            .Reduced(ix) => {
+                let colours = ix.palette.len()
+                small = Saved { bytes: webp_from(move ix)?, method: REDUCED_PALETTE, colours }
+            },
+            .Unwanted => {},
+            .Photo => { small.photo = true },
+        }
+    }
+    let whole = image.webp_encode(img)?
+    if small.method != REDUCED_PALETTE {
+        small.bytes = move whole
+        return small
+    }
+    if small.bytes.len() < whole.len() { small } else { Saved { bytes: move whole } }
+}
+
+priv fn plain_jpeg(img: view image.Image, quality: u32) -> Vec<u8> fails { image.Error } {
     let flat = image.flatten_rgba(img, WHITE)?
     if quality < 90 { image.jpeg_encode_420(flat, quality)? } else { image.jpeg_encode(flat, quality)? }
 }
 
-priv fn encode_any(img: view image.Image, format: u32, quality: u32) -> Result<Vec<u8>, i32> {
+priv fn encode_jpeg(img: view image.Image, quality: u32) -> Saved fails { image.Error } {
+    // The white-backed copy is gone before the tables are fitted, which needs room too.
+    let plain = plain_jpeg(img, quality)?
+    match squeeze.jpeg_opt.optimise(plain) {
+        .Some(fitted) => Saved { bytes: move fitted, method: JPEG_METHOD },
+        .None => Saved { bytes: move plain, method: JPEG_METHOD },
+    }
+}
+
+pub fn encode_any(img: view image.Image, format: u32, quality: u32) -> Result<Saved, i32> {
     try {
-        if format == PNG { return .Ok(image.png_encode(img)?) }
-        if format == WEBP { return .Ok(image.webp_encode(img)?) }
+        if format == PNG { return .Ok(encode_png(img, quality)) }
+        if format == WEBP { return .Ok(encode_webp(img, quality)?) }
         if format == JPEG { return .Ok(encode_jpeg(img, quality)?) }
         .Err(BAD_ARGUMENT)
     } catch { err => .Err(status_of(err)) }
@@ -160,7 +275,7 @@ priv fn encode_any(img: view image.Image, format: u32, quality: u32) -> Result<V
 
 /// Saves the picture and returns the result's handle, or 0. Fills 8 bytes:
 /// status, method (0 lossless, 1 exact palette, 2 reduced palette, 3 JPEG),
-/// looks like a photo, colours minus 1.
+/// looks like a photo, colours minus 1, clear pixels hid several colours.
 @export("sq_encode")
 pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
     if info.len() < 8 { return 0u64 }
@@ -169,13 +284,16 @@ pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
         put_status(mut info, BAD_ARGUMENT)
         return 0u64
     }
-    let made = std.hot.try_with_box<Pic, Result<Vec<u8>, i32>>(pic) { p => encode_any(p.img, format, quality) }
+    let made = std.hot.try_with_box<Pic, Result<Saved, i32>>(pic) { p => encode_any(p.img, format, quality) }
     match move made {
         .None => { put_status(mut info, BAD_HANDLE); 0u64 },
         .Some(.Err(status)) => { put_status(mut info, status); 0u64 },
-        .Some(.Ok(bytes)) => {
-            if format == JPEG { info[4] = 3 }
-            match std.hot.try_box_new<Out>(Out { bytes: move bytes }) {
+        .Some(.Ok(saved)) => {
+            info[4] = saved.method
+            info[7] = std.hot.try_with_box<Pic, u8>(pic) { p => if p.erased { 1 } else { 0 } } ?? 0
+            info[5] = if saved.photo { 1 } else { 0 }
+            info[6] = if saved.colours > 0 { (saved.colours - 1).to_u8() } else { 0 }
+            match std.hot.try_box_new<Out>(Out { bytes: move saved.bytes }) {
                 .Ok(handle) => handle,
                 .Err(_) => { put_status(mut info, NO_ROOM); 0u64 },
             }
