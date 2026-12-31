@@ -1,6 +1,6 @@
 // Gate 1: is Blood good enough for this? Prints one row per condition and
 // writes docs/results/gate1.md. Usage: node scripts/gate1.mjs [module.wasm]
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, release } from 'node:os';
 import { brotliCompressSync, crc32, gzipSync } from 'node:zlib';
@@ -13,6 +13,7 @@ import { Codec, CodecError } from '../src/core/codec.ts';
 
 const dir = 'test/corpus/';
 const SEED = 20270101, MUTANTS = 10_000, PARTS = 4;
+const MAX_COLOUR_GAP = 5; // average difference per channel; losing all colour gives far more
 const [part, wasm = 'build/release.wasm', arg] = process.argv[2]?.startsWith('--') ? process.argv.slice(2) : ['--all', ...process.argv.slice(2)];
 const module = await WebAssembly.compile(readFileSync(wasm));
 const files = readdirSync(dir).filter((f) => /\.(jpg|png|webp)$/.test(f)).sort();
@@ -22,6 +23,13 @@ const load = (f) => new Uint8Array(readFileSync(dir + f));
 const raw = async (b) => {
   const { data, info } = await sharp(b, { ignoreIcc: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
+};
+
+/** The worst channel's average difference. SSIM only sees brightness. */
+const colourGap = (a, b) => {
+  const sum = [0, 0, 0];
+  for (let i = 0; i < a.data.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += Math.abs(a.data[i + c] - b.data[i + c]);
+  return Math.max(...sum) / (a.data.length / 4);
 };
 
 async function quality() {
@@ -37,7 +45,7 @@ async function quality() {
     const usual = await sharp(original, { ignoreIcc: true }).jpeg({ quality: 80, chromaSubsampling: '4:2:0', optimiseCoding: false }).toBuffer();
     const second = jpegJs.decode(out, { maxMemoryUsageInMB: 2048 });
     const valid = b.width === a.width && b.height === a.height && second.width === a.width && second.height === a.height;
-    rows.push({ f, before: original.length, after: out.length, valid, ssim: ssim(a, b, { downsample: false }).mssim, usual: usual.length, usualSsim: ssim(a, await raw(usual), { downsample: false }).mssim });
+    rows.push({ f, before: original.length, after: out.length, valid, ssim: ssim(a, b, { downsample: false }).mssim, gap: colourGap(a, b), usual: usual.length, usualSsim: ssim(a, await raw(usual), { downsample: false }).mssim });
   }
   for (const f of files.filter((f) => f.startsWith('screen-'))) {
     const original = load(f);
@@ -98,7 +106,9 @@ function fixPng(b) {
 
 async function fuzz(index) {
   const bases = files.map((f) => [f, load(f)]).filter(([, b]) => b.length < 150_000);
-  const spot = fc.double({ min: 0, max: 0.999999, noNaN: true });
+  // Even over the whole file. fc.double favours tiny values, which would put
+  // almost every change on the first byte.
+  const spot = fc.integer({ min: 0, max: 2 ** 30 - 1 }).map((n) => n / 2 ** 30);
   const byte = fc.nat(255);
   const plan = fc.record({
     base: fc.nat(bases.length - 1),
@@ -109,10 +119,10 @@ async function fuzz(index) {
       fc.record({ t: fc.constant('swap'), a: spot, b: spot, n: fc.integer({ min: 1, max: 4096 }) }),
     ),
   });
-  const plans = await fc.sample(plan, { seed: SEED, numRuns: MUTANTS });
+  const plans = await fc.sample(plan, { seed: SEED, numRuns: MUTANTS * 1.5 });
   let codec = await Codec.create(module);
-  const out = { ran: 0, opened: 0, slowest: 0, crashes: [] };
-  for (let i = index; i < plans.length; i += PARTS) {
+  const out = { ran: 0, opened: 0, deep: 0, slowest: 0, crashes: [] };
+  for (let i = index; i < plans.length && out.ran < MUTANTS / PARTS; i += PARTS) {
     const { base, fix, how } = plans[i];
     const [name, source] = bases[base];
     let b = source.slice();
@@ -125,6 +135,8 @@ async function fuzz(index) {
       b.set(x, q);
     }
     if (fix && b[0] === 0x89) fixPng(b);
+    if (Buffer.compare(b, source) === 0) continue; // nothing was damaged
+    if (b.length >= 12 && b[0] === source[0] && b[1] === source[1]) out.deep++;
     const t = performance.now();
     try {
       const pic = codec.open(b, 24e6);
@@ -154,18 +166,23 @@ if (part !== '--all') {
     p.stdout.on('data', (d) => (s += d));
     p.on('close', (c) => (c === 0 ? done(JSON.parse(s)) : fail(new Error(`${args[0]} stopped with ${c}`))));
   });
+  // The unit tests again, this time on the module that would ship.
+  const tests = spawnSync(process.execPath, ['--test', 'test/core/*.test.ts'], { env: { ...process.env, CORE_WASM: wasm }, encoding: 'utf8' });
+  const count = (k) => Number(tests.stdout.match(new RegExp(`${k} (\\d+)`))?.[1] ?? 0);
   const s = await child('--speed'); // alone, so nothing slows it down
   const [q, m, ...parts] = await Promise.all([child('--quality'), child('--steady'), ...Array.from({ length: PARTS }, (_, i) => child('--fuzz', String(i)))]);
-  const f = { ran: 0, opened: 0, slowest: 0, crashes: [] };
-  for (const p of parts) { f.ran += p.ran; f.opened += p.opened; f.slowest = Math.max(f.slowest, p.slowest); f.crashes.push(...p.crashes); }
+  const f = { ran: 0, opened: 0, deep: 0, slowest: 0, crashes: [] };
+  for (const p of parts) { f.ran += p.ran; f.opened += p.opened; f.deep += p.deep; f.slowest = Math.max(f.slowest, p.slowest); f.crashes.push(...p.crashes); }
   const bytes = readFileSync(wasm), gz = gzipSync(bytes, { level: 9 }).length, br = brotliCompressSync(bytes).length;
   const imports = WebAssembly.Module.imports(module).length;
-  const photos = q.filter((r) => 'ssim' in r), screens = q.filter((r) => r.exact), low = Math.min(...photos.map((r) => r.ssim));
+  const photos = q.filter((r) => 'ssim' in r), screens = q.filter((r) => r.exact), low = Math.min(...photos.map((r) => r.ssim)), gap = Math.max(...photos.map((r) => r.gap));
   const n = (x) => x.toLocaleString('en-US');
   const rows = [
+    ['0. Unit tests on this module', 'all pass', `${count('pass')} passed, ${count('fail')} failed`, tests.status === 0 && count('pass') > 0],
     ['1. Asks the browser for nothing', '0 imports', `${imports}`, imports === 0],
     ['2a. JPEG valid in two decoders, SSIM each', 'at least 0.95', `${photos.filter((r) => r.valid).length} of ${photos.length} valid, lowest ${low.toFixed(4)}`, photos.length === 10 && photos.every((r) => r.valid && r.ssim >= 0.95)],
-    ['2b. PNG exact in two decoders', '10 of 10', `${screens.filter((r) => r.valid).length} of ${screens.length}`, screens.length === 10 && screens.every((r) => r.valid)],
+    ['2b. JPEG colour, average difference per channel', `at most ${MAX_COLOUR_GAP} of 255`, `worst ${gap.toFixed(2)}`, gap <= MAX_COLOUR_GAP],
+    ['2c. PNG exact in two decoders', '10 of 10', `${screens.filter((r) => r.valid).length} of ${screens.length}`, screens.length === 10 && screens.every((r) => r.valid)],
     [`3. ${s.megapixels.toFixed(1)}-megapixel JPEG, open and save`, 'at most 3,000 ms', `${n(s.median)} ms (median of ${s.runs.join(', ')})`, s.megapixels >= 12 && s.median <= 3000],
     ['4. Module after gzip', 'at most 250,000 bytes', `${n(gz)} bytes`, gz <= 250_000],
     ['5a. Memory after 1,000 calls', 'same as after 50', `${n(m.at50)} then ${n(m.at1000)} bytes`, m.at50 === m.at1000],
@@ -180,7 +197,7 @@ if (part !== '--all') {
 |---|---|---|---|
 ${rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3] ? 'Pass' : '**Fail**'} |`).join('\n')}
 
-Module: ${n(bytes.length)} bytes raw, ${n(gz)} gzip, ${n(br)} Brotli. ${n(f.opened)} of the damaged files still opened, so the damage reached past the first checks.
+Module: ${n(bytes.length)} bytes raw, ${n(gz)} gzip, ${n(br)} Brotli. Of the damaged files, ${n(f.deep)} kept their first bytes, so a decoder had to read them, and ${n(f.opened)} still opened.
 
 ## Each picture
 

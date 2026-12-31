@@ -4,15 +4,17 @@
 
 | Condition | Needed | Measured | |
 |---|---|---|---|
+| 0. Unit tests on this module | all pass | 41 passed, 0 failed | Pass |
 | 1. Asks the browser for nothing | 0 imports | 0 | Pass |
 | 2a. JPEG valid in two decoders, SSIM each | at least 0.95 | 10 of 10 valid, lowest 0.9473 | **Fail** |
-| 2b. PNG exact in two decoders | 10 of 10 | 10 of 10 | Pass |
-| 3. 12.2-megapixel JPEG, open and save | at most 3,000 ms | 269 ms (median of 314, 269, 263, 269, 266) | Pass |
-| 4. Module after gzip | at most 250,000 bytes | 292,241 bytes | **Fail** |
+| 2b. JPEG colour, average difference per channel | at most 5 of 255 | worst 3.38 | Pass |
+| 2c. PNG exact in two decoders | 10 of 10 | 10 of 10 | Pass |
+| 3. 12.2-megapixel JPEG, open and save | at most 3,000 ms | 304 ms (median of 336, 306, 298, 300, 304) | Pass |
+| 4. Module after gzip | at most 250,000 bytes | 292,479 bytes | **Fail** |
 | 5a. Memory after 1,000 calls | same as after 50 | 35,323,904 then 35,323,904 bytes | Pass |
-| 5b. Damaged files | 10,000 with 0 crashes, none over 5 s | 10,000 tried, 0 crashes, slowest 111 ms | Pass |
+| 5b. Damaged files | 10,000 with 0 crashes, none over 5 s | 10,000 tried, 0 crashes, slowest 244 ms | Pass |
 
-Module: 662,051 bytes raw, 292,241 gzip, 242,866 Brotli. 2,869 of the damaged files still opened, so the damage reached past the first checks.
+Module: 662,066 bytes raw, 292,479 gzip, 242,779 Brotli. Of the damaged files, 8,330 kept their first bytes, so a decoder had to read them, and 1,553 still opened.
 
 ## Each picture
 
