@@ -1,6 +1,8 @@
 // Starts the real page.
 import moduleUrl from '../build/release.wasm?url';
 import PictureWorker from './engine/worker.ts?worker&inline';
+import { keepOffline } from './offline.ts';
+import { lockNetwork } from './privacy.ts';
 import { startApp } from './ui/app.ts';
 import { createEngine } from './ui/engine.ts';
 
@@ -13,4 +15,6 @@ async function load(url: string): Promise<WebAssembly.Module> {
 
 // A finger as the main pointer means a phone or a tablet.
 const phone = matchMedia('(pointer: coarse)').matches;
-startApp(document.getElementById('app')!, createEngine(load(moduleUrl), () => new PictureWorker(), phone));
+const app = startApp(document.getElementById('app')!, createEngine(load(moduleUrl), () => new PictureWorker(), phone), lockNetwork);
+// Without storage, as in some private windows, the page simply needs a connection to open.
+keepOffline(app.offerUpdate).catch(() => {});

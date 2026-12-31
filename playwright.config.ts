@@ -4,7 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 // styles would be blocked by the page's security policy.
 export default defineConfig({
   testMatch: ['test/ui/**/*.spec.ts', 'test/e2e/**/*.spec.ts'],
-  use: { baseURL: 'http://localhost:4173' },
+  // Stored files would answer in place of the ones a test serves.
+  use: { baseURL: 'http://localhost:4173', serviceWorkers: 'block' },
   webServer: { command: 'npx vite preview --port 4173 --strictPort', url: 'http://localhost:4173', reuseExistingServer: true },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

@@ -156,6 +156,12 @@ input[type=range]::-moz-range-track { box-sizing: border-box; height: 4px; borde
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -14px; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
 
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .75rem; background: var(--mount); }
+.check { max-width: 34rem; padding: 1.5rem; border: 0; border-top: 3px solid var(--ink); background: var(--mount); color: inherit; }
+.check::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.check > * + * { margin-top: 1rem; }
+.check ol { display: grid; gap: .5rem; padding-left: 1.5rem; }
+
 .sheet { width: 100%; max-width: none; margin: auto 0 0; padding: 0; border: 0; border-top: 3px solid var(--ink); background: var(--mount); color: inherit; }
 .sheet::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .sheet-body { display: grid; gap: 1.5rem; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); }

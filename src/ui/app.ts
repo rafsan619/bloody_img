@@ -3,6 +3,7 @@ import type { JobEvents, Limits, Settings } from '../engine/types.ts';
 import { openCompare } from './compare.ts';
 import { COULD_NOT_LOAD, COULD_NOT_ZIP, failedText, spokenText, TOO_MUCH_FOR_ZIP, TOO_OLD, tooManyFiles, totalText, type Tally } from './copy.ts';
 import { el } from './dom.ts';
+import { openHowToCheck } from './how-to-check.ts';
 import { collectFiles, type Incoming } from './intake.ts';
 import { canRerun, createRowView, isBusy, isReady, type Finished, type Row, type RowView } from './list.ts';
 import { saveOne, saveZip } from './save.ts';
@@ -45,10 +46,13 @@ const SETTLE_MS = 300;
 /** A page that takes longer than this to load says so. */
 const SLOW_MS = 1000;
 
-/** Task 15 puts the "How to check" explanation here. */
-export function showHowToCheck(): void {}
+export type App = {
+  /** Says that a new version is ready, with a button that switches to it. */
+  offerUpdate(reload: () => void): void;
+};
 
-export function startApp(root: HTMLElement, engine: Engine): void {
+/** `lock` runs once everything is loaded, before any picture is taken. It tells whether it worked. */
+export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<boolean> = async () => false): App {
   const rows = new Map<number, Row & { view: RowView }>();
   const thumbs = new Thumbs(engine.limits);
   let nextId = 1;
@@ -98,6 +102,10 @@ export function startApp(root: HTMLElement, engine: Engine): void {
     el('p', { className: 'sum' }, total, failed), button('Clear list', clear), saveAll);
   const live = el('p', { className: 'hush', attrs: { 'aria-live': 'polite' } });
 
+  let locked = false;
+  const howToCheck = button('How to check', () => { openHowToCheck(locked, howToCheck); placeLive(); }, 'link');
+  const update = el('p', { className: 'update', hidden: true });
+
   const letters = [...'Squeeze'].map((c) => el('span', { textContent: c }));
   root.classList.add('app');
   root.classList.toggle('phone', engine.phone);
@@ -105,7 +113,8 @@ export function startApp(root: HTMLElement, engine: Engine): void {
     el('header', { className: 'head' },
       el('h1', { attrs: { 'aria-label': 'Squeeze' } }, el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters)),
       button('Settings', openSheet, 'open-settings'),
-      el('p', { className: 'private' }, 'Your pictures stay on this device', button('How to check', showHowToCheck, 'link'))),
+      el('p', { className: 'private' }, 'Your pictures stay on this device', howToCheck)),
+    update,
     el('main', { className: 'table' }, drop, notice, side, list),
     foot, sheet, live);
 
@@ -136,6 +145,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   };
   const slow = setTimeout(gettingReady, SLOW_MS);
   const ready = Promise.all([fontsReady(), engine.ready]).then(() => {
+    void lock().then((yes) => { locked = yes; });
     choose.disabled = false;
     invite.textContent = INVITE;
     invite.hidden = engine.phone;
@@ -338,6 +348,14 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   }
   // Caught on the way down, before a closing dialog takes itself off the page.
   document.addEventListener('close', placeLive, true);
+
+  return {
+    offerUpdate(reload) {
+      update.replaceChildren('New version ready.', button('Reload', reload));
+      update.hidden = false;
+      say('New version ready.');
+    },
+  };
 }
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');

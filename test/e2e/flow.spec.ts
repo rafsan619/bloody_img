@@ -205,14 +205,18 @@ test.describe('when a zip goes wrong', () => {
 test('two quick clicks make one zip, with an address that is given back later', async ({ page }) => {
   await page.clock.install();
   await page.addInitScript(() => {
-    const w = window as unknown as { links: { href: string; type: Promise<string> }[]; back: string[] };
+    const w = window as unknown as { links: { href: string; type: string }[]; back: string[] };
     w.links = [];
     w.back = [];
+    // The page can't fetch any more, so types are noted as addresses are made.
+    const types = new Map<string, string>();
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b: Blob) => { const u = make(b); types.set(u, b.type); return u; };
     const revoke = URL.revokeObjectURL.bind(URL);
     URL.revokeObjectURL = (u) => { w.back.push(u); revoke(u); };
     document.addEventListener('click', (e) => {
       const a = (e.target as Element).closest('a');
-      if (a) { w.links.push({ href: a.href, type: fetch(a.href).then((r) => r.blob()).then((b) => b.type) }); e.preventDefault(); }
+      if (a) { w.links.push({ href: a.href, type: types.get(a.href)! }); e.preventDefault(); }
     });
   });
   await open(page);
@@ -220,9 +224,9 @@ test('two quick clicks make one zip, with an address that is given back later', 
   await expect(saveAll(page)).toBeEnabled();
   await saveAll(page).dblclick();
   await page.getByRole('button', { name: 'Save chart.png' }).click();
-  const state = () => page.evaluate(async () => {
-    const w = window as unknown as { links: { href: string; type: Promise<string> }[]; back: string[] };
-    return { types: await Promise.all(w.links.map((l) => l.type)), back: w.links.filter((l) => w.back.includes(l.href)).length };
+  const state = () => page.evaluate(() => {
+    const w = window as unknown as { links: { href: string; type: string }[]; back: string[] };
+    return { types: w.links.map((l) => l.type), back: w.links.filter((l) => w.back.includes(l.href)).length };
   });
   await expect.poll(async () => (await state()).types.sort()).toEqual(['application/zip', 'image/png']);
   expect((await state()).back).toBe(0);
