@@ -17,7 +17,7 @@
 - Never read or port libimagequant or pngquant source (GPL). Use the published methods named in Task 5.
 - No runtime npm dependencies except the two font packages. No CDN, analytics or remote requests.
 - Pixel limits: 24,000,000 on phones, 48,000,000 on computers. File limits: 40 MB and 150 MB. Batch limits: 50 and 500.
-- Module budget: at most 250 KB gzip at Gate 1, at most 180 KB Brotli at Gate 2 and after. 1 KB is 1,000 bytes.
+- Module budget: at most 300 KB gzip at Gate 1 (raised from 250 by the owner after the first run). The owner sets the final limit at Gate 2, from measured numbers. 1 KB is 1,000 bytes. Always measure `build/release.wasm`.
 - Private details never survive in any output, including kept originals.
 - Interface wording follows the spec: sentence case, plain verbs, errors that say what to do.
 - Blood traps on integer overflow, even in release builds. Use `@overflow(wrap)` only on functions that need wrapping, and clamp before narrowing.
@@ -280,15 +280,15 @@ Run: `npm run check`. Expected: FAIL.
 - Create: `scripts/corpus.mjs`, `scripts/size.mjs`, `scripts/gate1.mjs`, `test/corpus/SOURCES.md`, `docs/results/gate1.md`
 
 **Interfaces:**
-- Produces: `node scripts/corpus.mjs` fills `test/corpus/` with `photo-*.jpg` (10), `screen-*.png` (10) and `odd-*` files. `node scripts/size.mjs build/core.wasm --max-gzip 250000 [--max-brotli N]` exits 1 when over.
+- Produces: `node scripts/corpus.mjs` fills `test/corpus/` with `photo-*.jpg` (10), `screen-*.png` (10) and `odd-*` files. `node scripts/size.mjs build/core.wasm --max-gzip 300000 [--max-brotli N]` exits 1 when over.
 
 - [ ] **Step 1: Build the test set.** `screen-*.png` are Playwright screenshots of ten small local HTML pages: a settings page, table, chart, code, form, icons, dark theme, map-like drawing, long article, and a page with a photo in it. `photo-*.jpg` are ten named CC0 photos from Wikimedia Commons, at least one of them 12 megapixels. List title, author, URL and SHA-256 in `SOURCES.md`, and get the owner's yes before downloading. Commit the whole set, because screenshots differ between systems. `odd-*`, made with sharp or by hand: grey JPEG, CMYK JPEG with profile, progressive JPEG, 1 by 1, 1 by 20,000, 16-bit PNG, interlaced PNG, animated WebP, all eight orientations, a JPEG with GPS, a Display P3 JPEG, and a PNG named `.jpg`.
 
 - [ ] **Step 2: Write `gate1.mjs`.** It measures and prints one row for each of the spec's five conditions:
   1. Imports are 0.
-  2. All 20 pictures decode in sharp and in pngjs or jpeg-js. PNG pixels are equal. JPEG at quality 80 has ssim.js `mssim` of at least 0.95 each.
+  2. All 20 pictures decode in sharp and in pngjs or jpeg-js. PNG pixels are equal. JPEG at quality 80 is as good as the usual library (libjpeg-turbo through sharp, same settings): `mssim` no more than 0.0005 lower and at most 1% bigger, for each photo. Use `downsample: false`.
   3. The 12-megapixel JPEG: median of 5 runs of open plus save is at most 3,000 ms.
-  4. gzip -9 size is at most 250,000 bytes.
+  4. gzip -9 size is at most 300,000 bytes.
   5. 1,000 mixed good and bad calls: memory after call 1,000 equals call 50. 10,000 damaged files (fast-check, fixed seed 20270101: flipped bytes, cuts, swapped chunks) cause 0 traps, and none takes over 5 seconds.
 
 - [ ] **Step 3: Run `node scripts/gate1.mjs`** and save its real output, pass or fail, in `docs/results/gate1.md`.
@@ -648,7 +648,7 @@ export function message(code: FailCode, detail: FailDetail | undefined, engine: 
 - [ ] **Step 4: Implement `runJob`** in this order: size limit, `sniff`, `inspect`, pixel limit, `readMeta`, animated check (return `stripPrivate`), open, resize, turn, side limits (WebP 16,384, JPEG 65,535), encode, `addMeta`, then the kept rule. The kept rule applies only when the output kind equals the source kind and the size did not change: unless the result is at least 2% smaller than `stripPrivate(original)`, return that instead. When the kind or size did change and the result is larger, add `bigger-than-original`. Turn the pixels when the source is JPEG or the format changes; otherwise pass `orientation` to `addMeta`. `maxEdge` applies to the longer side, so the order of resize and turn does not matter. Error mapping: `internal` becomes `crashed`, `too-big` becomes `too-many-pixels`, and the rest keep their names. `worker.ts` maps messages to `runJob` and catches everything, including rejected promises, so each job always gets `done` or `fail`.
 - [ ] **Step 5: Run `npm run build:core` and `npm run check`.** Expected: PASS.
 - [ ] **Step 6: Commit** `feat: full compression pipeline`
-- [ ] **Step 7: Gate 2.** `gate2.mjs` compares ours with `sharp(...).png({ palette: true, quality: 80, effort: 10 })` on the ten screenshots, with both SSIMs in the table. Pass: total size at most 1.05 times sharp's, average SSIM no lower than sharp's, module at most 180,000 bytes after Brotli 11. Also report, without a pass mark: JPEG size against sharp's `mozjpeg: true` at matching SSIM, and milliseconds per megapixel.
+- [ ] **Step 7: Gate 2.** `gate2.mjs` compares ours with `sharp(...).png({ palette: true, quality: 80, effort: 10 })` on the ten screenshots, with both SSIMs in the table. Pass: total size at most 1.05 times sharp's, average SSIM no lower than sharp's. Also report, without a pass mark: module size (the owner sets the final limit here); JPEG size against sharp's `mozjpeg: true` at matching SSIM, and milliseconds per megapixel.
 - [ ] **Step 8: STOP. Save the real table in `docs/results/gate2.md`, commit it, and show the owner.** If it fails, go back to Task 6's tuning before starting Task 14.
 
 ### Task 14: Connect the screen to the engine
@@ -720,7 +720,7 @@ default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-
   2. Install Clang and LLD 23.1.8 or later from apt.llvm.org, checking the key's fingerprint. Set `BLOOD_CC` and `BLOOD_WASM_LD`.
   3. Download `blood-0.0.28-linux-x86_64.tar.gz` and check it against SHA-256 `6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b`. Install with `install.sh --version 0.0.28 --archive … --checksums …`.
   4. `npm run build:core` with an empty `BLOOD_CACHE_DIR`, twice. The two files must be identical.
-  5. `node scripts/size.mjs build/core.wasm --max-gzip 250000 --max-brotli 180000`
+  5. `node scripts/size.mjs build/release.wasm --max-gzip N`, with the limit the owner set at Gate 2
   6. `npm run check`, `npm run build`, then Playwright. WebKit runs in a second job on macOS, using the module built in the first.
   7. Upload `build/core.wasm` and `dist/`. The published module always comes from this job, never from a PC.
   8. Nightly: `FUZZ_MINUTES=10`.

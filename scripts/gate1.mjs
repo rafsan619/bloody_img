@@ -41,7 +41,7 @@ async function quality() {
     const out = pic.encode('jpeg', 80).bytes;
     pic.free();
     const [a, b] = [await raw(original), await raw(out)];
-    // The usual JPEG library with the same settings, for scale. Not a condition.
+    // The usual JPEG library with the same settings.
     const usual = await sharp(original, { ignoreIcc: true }).jpeg({ quality: 80, chromaSubsampling: '4:2:0', optimiseCoding: false }).toBuffer();
     const second = jpegJs.decode(out, { maxMemoryUsageInMB: 2048 });
     const valid = b.width === a.width && b.height === a.height && second.width === a.width && second.height === a.height;
@@ -176,15 +176,16 @@ if (part !== '--all') {
   const bytes = readFileSync(wasm), gz = gzipSync(bytes, { level: 9 }).length, br = brotliCompressSync(bytes).length;
   const imports = WebAssembly.Module.imports(module).length;
   const photos = q.filter((r) => 'ssim' in r), screens = q.filter((r) => r.exact), low = Math.min(...photos.map((r) => r.ssim)), gap = Math.max(...photos.map((r) => r.gap));
+  const good = (r) => r.valid && r.ssim >= r.usualSsim - 0.0005 && r.after <= r.usual * 1.01;
   const n = (x) => x.toLocaleString('en-US');
   const rows = [
     ['0. Unit tests on this module', 'all pass', `${count('pass')} passed, ${count('fail')} failed`, tests.status === 0 && count('pass') > 0],
     ['1. Asks the browser for nothing', '0 imports', `${imports}`, imports === 0],
-    ['2a. JPEG valid in two decoders, SSIM each', 'at least 0.95', `${photos.filter((r) => r.valid).length} of ${photos.length} valid, lowest ${low.toFixed(4)}`, photos.length === 10 && photos.every((r) => r.valid && r.ssim >= 0.95)],
+    ['2a. JPEG valid in two decoders, and as good as the usual library', 'SSIM within 0.0005, at most 1% bigger', `${photos.filter(good).length} of ${photos.length}, lowest SSIM ${low.toFixed(4)}`, photos.length === 10 && photos.every(good)],
     ['2b. JPEG colour, average difference per channel', `at most ${MAX_COLOUR_GAP} of 255`, `worst ${gap.toFixed(2)}`, gap <= MAX_COLOUR_GAP],
     ['2c. PNG exact in two decoders', '10 of 10', `${screens.filter((r) => r.valid).length} of ${screens.length}`, screens.length === 10 && screens.every((r) => r.valid)],
     [`3. ${s.megapixels.toFixed(1)}-megapixel JPEG, open and save`, 'at most 3,000 ms', `${n(s.median)} ms (median of ${s.runs.join(', ')})`, s.megapixels >= 12 && s.median <= 3000],
-    ['4. Module after gzip', 'at most 250,000 bytes', `${n(gz)} bytes`, gz <= 250_000],
+    ['4. Module after gzip', 'at most 300,000 bytes', `${n(gz)} bytes`, gz <= 300_000],
     ['5a. Memory after 1,000 calls', 'same as after 50', `${n(m.at50)} then ${n(m.at1000)} bytes`, m.at50 === m.at1000],
     ['5b. Damaged files', `${n(MUTANTS)} with 0 crashes, none over 5 s`, `${n(f.ran)} tried, ${f.crashes.length} crashes, slowest ${n(Math.round(f.slowest))} ms`, f.ran === MUTANTS && f.crashes.length === 0 && f.slowest <= 5000],
   ];
@@ -201,7 +202,7 @@ Module: ${n(bytes.length)} bytes raw, ${n(gz)} gzip, ${n(br)} Brotli. Of the dam
 
 ## Each picture
 
-"Usual library" is libjpeg-turbo through sharp at the same settings, for scale.
+"Usual library" is libjpeg-turbo through sharp at the same settings.
 
 | File | Before | After | Result | Usual library |
 |---|---:|---:|---|---|

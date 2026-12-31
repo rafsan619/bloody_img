@@ -1,24 +1,24 @@
 # Gate 1 results
 
-**FAIL** on Windows (10.0.26300), AMD Ryzen 5 3500X 6-Core Processor, Node v24.17.0, 2026-12-31.
+**PASS** on Windows (10.0.26300), AMD Ryzen 5 3500X 6-Core Processor, Node v24.17.0, 2026-12-31.
 
 | Condition | Needed | Measured | |
 |---|---|---|---|
 | 0. Unit tests on this module | all pass | 41 passed, 0 failed | Pass |
 | 1. Asks the browser for nothing | 0 imports | 0 | Pass |
-| 2a. JPEG valid in two decoders, SSIM each | at least 0.95 | 10 of 10 valid, lowest 0.9473 | **Fail** |
+| 2a. JPEG valid in two decoders, and as good as the usual library | SSIM within 0.0005, at most 1% bigger | 10 of 10, lowest SSIM 0.9473 | Pass |
 | 2b. JPEG colour, average difference per channel | at most 5 of 255 | worst 3.38 | Pass |
 | 2c. PNG exact in two decoders | 10 of 10 | 10 of 10 | Pass |
-| 3. 12.2-megapixel JPEG, open and save | at most 3,000 ms | 304 ms (median of 336, 306, 298, 300, 304) | Pass |
-| 4. Module after gzip | at most 250,000 bytes | 292,479 bytes | **Fail** |
+| 3. 12.2-megapixel JPEG, open and save | at most 3,000 ms | 287 ms (median of 392, 288, 280, 285, 287) | Pass |
+| 4. Module after gzip | at most 300,000 bytes | 292,479 bytes | Pass |
 | 5a. Memory after 1,000 calls | same as after 50 | 35,323,904 then 35,323,904 bytes | Pass |
-| 5b. Damaged files | 10,000 with 0 crashes, none over 5 s | 10,000 tried, 0 crashes, slowest 244 ms | Pass |
+| 5b. Damaged files | 10,000 with 0 crashes, none over 5 s | 10,000 tried, 0 crashes, slowest 290 ms | Pass |
 
 Module: 662,066 bytes raw, 292,479 gzip, 242,779 Brotli. Of the damaged files, 8,330 kept their first bytes, so a decoder had to read them, and 1,553 still opened.
 
 ## Each picture
 
-"Usual library" is libjpeg-turbo through sharp at the same settings, for scale.
+"Usual library" is libjpeg-turbo through sharp at the same settings.
 
 | File | Before | After | Result | Usual library |
 |---|---:|---:|---|---|

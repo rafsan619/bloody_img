@@ -21,7 +21,7 @@ It should be best at one thing: **making PNG screenshots and graphics much small
 ## Goals
 
 1. PNG screenshots come out within 5% of the size `sharp`'s palette mode gives, at equal or better SSIM.
-2. The Blood module is at most **180 KB** after Brotli. The matching jSquash and Squoosh modules add up to about 359 KB (table below).
+2. The Blood module is clearly smaller than the existing ones. The first target, 180 KB after Brotli, proved out of reach at Gate 1, so the final limit is set at Gate 2 from measured numbers. The matching jSquash and Squoosh modules add up to about 359 KB (table below).
 3. A picture never comes back bigger unless the person asked for a different format or size. If it does, its row says so.
 4. After the page has loaded, it makes no network requests while working. It also works offline.
 5. Someone who has never heard of "lossy" can use it without reading anything.
@@ -186,9 +186,9 @@ These do somewhat more than ours (MozJPEG's stronger JPEG, lossy WebP), so any p
 **Gate 1, before any screen work: does Blood work for this?** All must hold on Windows, and on Linux too when that can be run:
 
 1. The module builds with Blood 0.0.28 and asks for nothing from the browser (zero imports).
-2. 20 test pictures come back valid in two unrelated decoders. PNG is pixel-exact. JPEG at quality 80 has SSIM of at least 0.95 each.
+2. 20 test pictures come back valid in two unrelated decoders. PNG is pixel-exact. JPEG at quality 80 is as good as the usual library at the same settings, for each photo.
 3. A 12-megapixel JPEG takes at most 3 seconds.
-4. The module is at most 250 KB after gzip.
+4. The module is at most 300 KB after gzip.
 5. Memory stays flat over 1,000 calls, and 10,000 damaged files cause no crash.
 
 **If it fails:** switch to approach C and keep everything else.

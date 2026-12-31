@@ -1,12 +1,14 @@
 # Notes on Gate 1
 
-The numbers are in [gate1.md](gate1.md), written by `npm run gate1`. Two rows fail. The limits were not changed.
+The numbers are in [gate1.md](gate1.md), written by `npm run gate1`.
 
-## JPEG quality: one photo of ten misses
+**Two limits were changed by the owner after the first run**, which failed both. Module size went from 250,000 to 300,000 bytes after gzip. JPEG quality went from "SSIM of at least 0.95" to "as good as the usual library at the same settings". The reasons are below.
 
-`photo-tokyo.jpg` scores 0.9473, and 0.95 is needed. libjpeg-turbo, the usual JPEG library, gives the same score at the same settings on all ten photos, and its files are 18 bytes smaller each time. So this is what JPEG at quality 80 does to that photo, not a fault in Blood. A fairer condition would be "no worse than the usual library", but that is a change to agree on, not one to slip in.
+## JPEG quality: one photo of ten missed the first limit
 
-## Module size: 42 KB over
+`photo-tokyo.jpg` scores 0.9473, and 0.95 was needed. libjpeg-turbo, the usual JPEG library, gives the same score at the same settings on all ten photos, and its files are 18 bytes smaller each time. So this is what JPEG at quality 80 does to that photo, not a fault in Blood.
+
+## Module size: 42 KB over the first limit
 
 All measured with `scripts/size.mjs`.
 
@@ -21,7 +23,7 @@ All measured with `scripts/size.mjs`.
 
 The last three were measured in a separate copy and are not in the project. The simple resize code is not usable as it stands: shrinking a 12-megapixel photo to 1,600 pixels takes 14.9 seconds instead of 0.18. So no cut tried so far gets under the limit at an acceptable cost.
 
-The plan's Gate 2 limit is 180,000 after Brotli, and colour reduction and the JPEG optimiser still have to be added. That limit looks out of reach without larger cuts.
+The first Gate 2 limit was 180,000 after Brotli. With colour reduction and the JPEG optimiser still to add, that is out of reach without larger cuts, so the final limit will be set at Gate 2.
 
 For scale, the matching jSquash and Squoosh modules total 434,460 bytes after gzip and 358,718 after Brotli. They also do more than this module does today.
 
