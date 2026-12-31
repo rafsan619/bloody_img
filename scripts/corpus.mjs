@@ -46,7 +46,7 @@ if (want.has('photos')) {
   }
   writeFileSync(`${dir}/SOURCES.md`, `# Test pictures
 
-Photos are CC0 from Wikimedia Commons. Screenshots (\`screen-*\`) are made by \`scripts/corpus.mjs\` from the pages in this folder, one of which shows photo-temple.jpg. Special cases (\`odd-*\`) are made from photo-goose.jpg, except the animated one, which is plain colours. The name and place in odd-gps.jpg are made up.
+Photos are CC0 from Wikimedia Commons. Screenshots (\`screen-*\`) are made by \`scripts/corpus.mjs\` from the pages in this folder, one of which shows photo-temple.jpg. Special cases (\`odd-*\`) are made from photo-goose.jpg, except the animated one, which is plain colours. The name and place in odd-gps.jpg are made up. The \`unseen-*\` pictures come from pages written for an independent review; some show the CC0 photos below. They check whether results carry over, so don't tune on them. Three of them (inbox, shadows, pixel-art) did show faults that were then fixed.
 
 | File | Source | Author | Size | SHA-256 |
 |---|---|---|---|---|
