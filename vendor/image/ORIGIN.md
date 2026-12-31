@@ -6,5 +6,6 @@ Changes made here:
 
 - Left out `cabi/` and every `*_tests.blood` file.
 - Removed `test_caps` and `test_deps` from `package.blood`.
+- `decode.blood` and `probe.blood` open only PNG, JPEG and WebP. The other readers are never reached, so they stay out of the module: about 36 KB less after gzip, and less code reading untrusted files.
 
 Why a copy: fetching Blood packages fails on Windows with a fresh cache (https://github.com/anomalyco/blood/issues/13748).

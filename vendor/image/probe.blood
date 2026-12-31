@@ -111,26 +111,10 @@ pub fn image_source(bytes: [u8], caps: Caps) -> Source fails { Error } {
         let (header, frame) = jpeg.read_frame(bytes, caps)?
         return Source { header, raster: .Jpeg(move frame), byte_len: bytes.len }
     }
-    if bytes.len >= 3 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' {
-        return Source { header: gif_header(bytes, caps)?, raster: .Gif, byte_len: bytes.len }
-    }
     if bytes.len >= 4 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' {
         return webp_source(bytes, caps)?
     }
-    if bytes.len >= 2 && bytes[0] == 'B' && bytes[1] == 'M' {
-        return Source { header: bmp_header(bytes, caps)?, raster: .Bmp, byte_len: bytes.len }
-    }
-    if bytes.len >= 4 && bytes[0..4].eq(b"qoif") { return Source { header: qoi_header(bytes, caps)?, raster: .Qoi, byte_len: bytes.len } }
-    if bytes.len() >= 2 && bytes[0] == 'P' && (bytes[1] == '3' || bytes[1] == '6') {
-        let (header, maxval, cursor) = ppm_layout(bytes, caps)?
-        return Source { header, raster: .Ppm { maxval, cursor }, byte_len: bytes.len, ppm_plain: bytes[1] == '3' }
-    }
-    if is_tiff(bytes) {
-        return Source { header: tiff_inspect(bytes, caps)?, raster: .Tiff, byte_len: bytes.len() }
-    }
-    if tga_footer_start(bytes) is .Some(_) {
-        return Source { header: tga_inspect(bytes, caps)?, raster: .Tga, byte_len: bytes.len() }
-    }
+    // squeeze: only PNG, JPEG and WebP are opened. See ORIGIN.md.
     fail Error.Unsupported
 }
 

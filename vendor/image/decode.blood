@@ -31,14 +31,10 @@ priv fn decode_raster_verified(bytes: [u8], header: Header, move raster: Raster,
     match move raster {
         .Png(frame) => png_decode_frame(bytes, header, frame, caps, .Libpng)?,
         .Jpeg(frame) => jpeg.decode_frame(bytes, header, move frame, caps, JpegOptions {})?,
-        .Bmp => bmp_decode(bytes, header, caps)?,
-        .Qoi => qoi_decode(bytes, header)?,
-        .Ppm { maxval, cursor } => ppm_decode(bytes, header, maxval, cursor)?,
-        .Gif => gif_decode(bytes, header, caps)?,
         .Vp8(frame) => vp8_decode(bytes, header, frame, rendering)?,
         .Vp8L(frame) => webp_lossless(bytes, header, frame)?,
-        .Tga => tga_decode_verified(bytes, caps)?,
-        .Tiff => tiff_decode(bytes, caps)?,
+        // squeeze: only PNG, JPEG and WebP are opened. See ORIGIN.md.
+        .Bmp | .Qoi | .Ppm { .. } | .Gif | .Tga | .Tiff => fail Error.Unsupported,
     }
 }
 
