@@ -2,7 +2,7 @@
 namespace squeeze.palette_map
 
 /// Drawings and screenshots with large even areas. Dithering only hurts them.
-/// True when at least half the pixels equal their left neighbour.
+/// True when at least half the pixels look the same as their left neighbour.
 pub fn is_flat(img: view image.Image) -> bool {
     let px = img.pixels.view_of()
     let w = img.w.to_u64()
@@ -11,12 +11,17 @@ pub fn is_flat(img: view image.Image) -> bool {
         let left = std.bytes.load_u32_le(px, y * w * 4)
         for x in 1..w {
             let c = std.bytes.load_u32_le(px, (y * w + x) * 4)
-            if c == left { same += 1 }
+            // Fully see-through pixels look alike, whatever colour they hide.
+            if c == left || (c | left) >> 24 == 0 { same += 1 }
             left = c
         }
     }
     same * 2 >= w * img.h.to_u64()
 }
+
+/// How strongly to dither, for `apply`. More than this makes files much bigger
+/// and hides little more banding.
+pub fn strength_for(img: view image.Image) -> u32 { if is_flat(img) { 0 } else { 4 } }
 
 /// Channel `c` of `p` with the error passed on by its neighbours, 0 to 255.
 @inline

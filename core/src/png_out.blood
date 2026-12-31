@@ -28,10 +28,18 @@ priv fn start(w: u32, h: u32, depth: u8, colour_type: u8) -> Vec<u8> {
     out
 }
 
-/// The pixels, squeezed, and the end marker.
+/// The pixels, squeezed, and the end marker. They are packed straight into the
+/// file, with room for the worst case, so a big picture is never copied or
+/// moved to a bigger buffer.
 priv fn finish(mut out: Vec<u8>, rows: [u8], level: u8) {
-    let packed = std.compress.deflate.deflate_zlib_level(rows, level)
-    chunk(mut out, b"IDAT", packed)
+    out.reserve_u8(rows.len() + rows.len() / 1000 + 100_000)
+    let at = out.len()
+    out.push_u32_be(0)
+    out.push_bytes(b"IDAT")
+    let _ = std.compress.deflate.deflate_zlib_level_into(rows, level, mut out)
+    out.put_u32_be(at, (out.len() - at - 8).to_u32())
+    let crc = std.hash.crc32(out.view_of()[at + 4..out.len()])
+    out.push_u32_be(crc)
     chunk(mut out, b"IEND", [])
 }
 
@@ -92,8 +100,9 @@ pub fn write_indexed(ix: view Indexed, level: u8) -> Option<Vec<u8>> {
     .Some(out)
 }
 
-/// Saves every pixel exactly, without the alpha channel when nothing is
-/// see-through.
+/// Saves every pixel as it looks, without the alpha channel when nothing is
+/// see-through. Colours hidden under fully see-through pixels are cleared:
+/// they may be something the person erased.
 pub fn write_truecolour(img: view image.Image, level: u8) -> Vec<u8> {
     let px = img.pixels.view_of()
     let rgb = image.opaque_fast(px)
@@ -101,10 +110,17 @@ pub fn write_truecolour(img: view image.Image, level: u8) -> Vec<u8> {
     let stride = 1 + img.w.to_u64() * (if rgb { 3 } else { 4 })
     let rows: Vec<u8> = Vec.filled(stride * img.h.to_u64(), 0)
     let dst = rows.view_of_mut()
+    // This row and the one above, cleaned. They take turns.
+    let clean: Vec<u8> = Vec.filled(row * 2, 0)
     for y in 0..img.h.to_u64() {
-        let at = y * row
-        let above = if y == 0 { px[0..0] } else { px[at - row..at] }
-        image.png.filter_row(px[at..at + row], above, rgb, mut dst[y * stride..(y + 1) * stride])
+        let here = (y & 1) * row
+        for x in 0..img.w.to_u64() {
+            let c = std.bytes.load_u32_le(px, y * row + x * 4)
+            std.bytes.store_u32_le_slice(mut clean, here + x * 4, if c >> 24 == 0 { 0 } else { c })
+        }
+        let line = clean.view_of()[here..here + row]
+        let above = if y == 0 { px[0..0] } else { clean.view_of()[row - here..row * 2 - here] }
+        image.png.filter_row(line, above, rgb, mut dst[y * stride..(y + 1) * stride])
     }
     let out = start(img.w, img.h, 8, if rgb { 2 } else { 6 })
     finish(mut out, rows, level)

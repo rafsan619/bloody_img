@@ -80,9 +80,9 @@ HEIC is left out because only Safari can open it, and reading pixels back throug
 | WebP | Reduced palette if it meets the target, then lossless WebP | Lossless WebP |
 | JPEG | On white, 4:2:0 below 90 and 4:4:4 from 90, then optimised tables | Same, 4:4:4 |
 
-If a PNG cannot meet its quality target with 256 colours, it is probably a photo. It is saved losslessly, and its row says: "This looks like a photo. JPEG would be much smaller."
+If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly, and its row says: "This looks like a photo. JPEG would be much smaller."
 
-**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](../../results/palette-tuning.md). Even areas count up to 16 times, because a changed colour shows most there.
+**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](../../results/palette-tuning.md). A pixel counts 4 times for each of its four neighbours with the same colour, because a changed colour shows most in even areas. Small details that would clearly change colour, such as a red badge, get their own place in the palette while there is room.
 
 | Quality | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
 |---|---|---|---|---|---|---|---|---|---|---|---|

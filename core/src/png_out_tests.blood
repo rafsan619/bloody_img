@@ -104,6 +104,21 @@ fn shaded(w: u32, h: u32, solid: bool) -> image.Image {
     image.Image { w, h, pixels: move pixels }
 }
 
+test "truecolour clears hidden colours" {
+    let img = shaded(9, 6, false)
+    let hidden: u64 = 0
+    for i in 0..54u64 { if i % 3 == 0 { img.pixels[i * 4 + 3] = 0; img.pixels[i * 4] = 200 } }
+    let back = try { image.decode(squeeze.png_out.write_truecolour(img, 6), CAPS)? } catch { _ => { assert false; return } }
+    let right = true
+    for i in 0..54u64 {
+        let c = std.bytes.load_u32_le(img.pixels, i * 4)
+        if c >> 24 == 0 { hidden += 1; c = 0 }
+        if std.bytes.load_u32_le(back.pixels, i * 4) != c { right = false }
+    }
+    assert hidden >= 18
+    assert right
+}
+
 fn same_after_saving(img: view image.Image, colour_type: u8) -> bool {
     let png = squeeze.png_out.write_truecolour(img, 6)
     let .Some(head) = find_chunk(png, b"IHDR") else { return false }

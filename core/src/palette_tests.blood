@@ -213,3 +213,45 @@ test "refining keeps every colour in use" {
     let .Some(pal) = squeeze.palette.choose(picture(64, 1, colours), 0) else { assert false; return }
     assert pal.colours.len() == 2 && pal.error == 0
 }
+
+/// Half white and half black, 128 by 128, with one red detail in the white. The
+/// limit is loose, so on the average alone the red would become grey.
+fn with_red(x0: u64, y0: u64, w: u64, h: u64) -> image.Image {
+    let colours: Vec<u32> = []
+    for y in 0..128u64 {
+        for x in 0..128u64 {
+            let red = x >= x0 && x < x0 + w && y >= y0 && y < y0 + h
+            colours.push(if red { 0xff1f_1de1 } else if x + y < 128 { 0xffff_ffff } else { 0xff00_0000 })
+        }
+    }
+    picture(128, 128, colours)
+}
+
+fn keeps_red(img: view image.Image) -> bool {
+    let .Some(pal) = squeeze.palette.choose(img, 100_000) else { return false }
+    pal.colours.len() == 3 && pal.colours.contains(0xff1f_1de1)
+}
+
+test "a small badge keeps its colour" { assert keeps_red(with_red(20, 20, 3, 3)) }
+test "a thin vertical line keeps its colour" { assert keeps_red(with_red(20, 20, 1, 12)) }
+test "a thin horizontal line keeps its colour" { assert keeps_red(with_red(20, 20, 12, 1)) }
+
+test "a few stray pixels don't get their own colour" {
+    let .Some(pal) = squeeze.palette.choose(with_red(20, 20, 1, 1), 100_000) else { assert false; return }
+    assert pal.colours.len() == 2
+}
+
+test "close shades stay apart" {
+    // 208 greys and near greys, which share bins when low bits are dropped.
+    let colours: Vec<u32> = []
+    for i in 0..208u32 { colours.push(0xff00_0000 | (150 + i % 104) | ((150 + i % 104) << 8) | ((150 + i % 104 + i / 104) << 16)) }
+    let .Some(pal) = squeeze.palette.choose(picture(208, 1, colours), 0) else { assert false; return }
+    assert pal.colours.len() == 208 && pal.error == 0
+}
+
+test "the search and refining do their job" {
+    // Pinned: more colours or more error than this means a step went missing.
+    let .Some(pal) = squeeze.palette.choose(ramp(true), 81_860) else { assert false; return }
+    assert pal.colours.len() == 48
+    assert pal.error == 80_544
+}
