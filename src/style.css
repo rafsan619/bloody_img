@@ -1,0 +1,272 @@
+/* A photographer's light table: cool, bright and flat. Pictures sit in white
+   slide mounts. No shadows, no gradients. */
+
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+
+/* Only the basic letters and digits: Anybody writes the name and sizes, never
+   file names. This file carries the width axis, 50% to 150%. */
+@font-face {
+  font-family: 'Anybody Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  src: url('@fontsource-variable/anybody/files/anybody-latin-wdth-normal.woff2') format('woff2-variations');
+}
+
+:root {
+  --table: #DCE8EE;
+  --mount: #FFFFFF;
+  --ink: #17324D;
+  --beet: #8E1B4F;
+  --amber: #F2B93B;
+  --moss: #1F6B4F;
+  --line: color-mix(in srgb, var(--ink) 22%, var(--table));
+
+  --corner: 3px;
+  --edge: 2rem;
+  --figure: 1.625rem;
+  --column: 10.25rem;     /* room for a size at full width */
+
+  color-scheme: light;
+  accent-color: var(--beet);
+  background: var(--table);
+  color: var(--ink);
+  font: 400 1.0625rem/1.45 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+ul { list-style: none; padding: 0; }
+
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.hush {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Controls */
+
+button, select {
+  min-height: 2.75rem;
+  border: 2px solid var(--beet);
+  border-radius: var(--corner);
+  background: transparent;
+  color: var(--beet);
+  font: inherit;
+  font-weight: 650;
+}
+button { min-width: 2.75rem; padding: 0 1rem; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--mount); }
+
+.solid { background: var(--beet); color: var(--mount); }
+.solid:hover { background: var(--ink); border-color: var(--ink); }
+.solid:disabled { background: transparent; border: 2px dashed currentColor; color: color-mix(in srgb, var(--ink) 75%, var(--table)); cursor: default; }
+
+.link { margin-left: -.5rem; border-color: transparent; padding: 0 .5rem; text-decoration: underline; text-underline-offset: .2em; }
+
+/* ---- Page */
+
+body { min-height: 100dvh; }
+noscript { display: block; padding: var(--edge); }
+
+.app { display: flex; flex-direction: column; min-height: 100dvh; max-width: 84rem; margin: 0 auto; padding: 0 var(--edge); }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2rem; padding: 1.25rem 0 1rem; }
+.open-settings { display: none; }
+.private { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; }
+
+/* The name does what the app does. */
+.mark { display: flex; font: 850 2.5rem/1 'Anybody Variable', sans-serif; }
+.mark span:nth-child(1) { font-stretch: 150%; }
+.mark span:nth-child(2) { font-stretch: 132%; }
+.mark span:nth-child(3) { font-stretch: 114%; }
+.mark span:nth-child(4) { font-stretch: 97%; }
+.mark span:nth-child(5) { font-stretch: 81%; }
+.mark span:nth-child(6) { font-stretch: 65%; }
+.mark span:nth-child(7) { font-stretch: 50%; }
+
+.table {
+  flex: 1;
+  display: grid;
+  grid-template: auto auto 1fr / minmax(0, 1fr) 16.5rem;
+  column-gap: 2rem;
+  padding-bottom: 2rem;
+}
+.table > * { grid-column: 1; }
+.table > .side { grid-area: 1 / 2 / -1 / 3; align-self: start; position: sticky; top: 1rem; }
+
+/* ---- The drop area: one big empty slide mount, waiting for a picture */
+
+.drop { padding: clamp(1rem, 5vw, 4rem); border-radius: 6px; background: var(--mount); }
+.opening {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.25rem;
+  min-height: min(46vh, 26rem);
+  padding: clamp(1rem, 4vw, 3rem);
+  border-radius: var(--corner);
+  background: var(--table);
+}
+.invite { max-width: 14em; font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 700; line-height: 1.12; text-wrap: balance; }
+.start { display: flex; align-items: center; gap: .75rem; }
+.drop .solid { min-height: 3.5rem; padding: 0 2rem; font-size: 1.25rem; }
+
+/* Once there are pictures it makes way for them. */
+.has-rows .drop { padding: .5rem; }
+.has-rows .opening { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .5rem .75rem; min-height: 0; padding: .625rem 1rem; }
+.has-rows .invite { max-width: none; font-size: 1.125rem; font-weight: 400; }
+.has-rows .promise { display: none; }
+.has-rows .drop .solid { min-height: 2.75rem; padding: 0 1rem; font-size: inherit; }
+
+/* Pictures held over the page: the table lights up behind the opening. */
+.dropping .opening { background: var(--mount); outline: 3px dashed var(--beet); outline-offset: -3px; }
+
+.notice { margin-top: .75rem; padding: .5rem .75rem; background: var(--amber); color: var(--ink); }
+
+/* ---- Settings */
+
+.settings { display: grid; gap: 1.25rem; }
+.side { padding: 1.25rem; border-radius: var(--corner); background: var(--mount); }
+.field { display: grid; gap: .25rem; }
+.field-top { display: flex; justify-content: space-between; }
+.field label { font-weight: 650; }
+.field output { font-variant-numeric: tabular-nums; }
+.ends { display: flex; justify-content: space-between; font-size: .9375rem; }
+select { width: 100%; padding: 0 .5rem; background: var(--mount); color: var(--ink); font-weight: 400; }
+
+input[type=range] { appearance: none; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--ink); }
+input[type=range]::-moz-range-track { height: 4px; background: var(--ink); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -10px; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
+input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
+
+.sheet { width: 100%; max-width: none; margin: auto 0 0; padding: 0; border: 0; border-top: 3px solid var(--ink); background: var(--mount); color: inherit; }
+.sheet::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.sheet-body { display: grid; gap: 1.5rem; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); }
+
+/* ---- Rows */
+
+.rows { margin-top: .75rem; }
+.row {
+  display: grid;
+  grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+  grid-template-rows: minmax(2.75rem, auto) auto;
+  grid-template-areas: 'mount name actions' 'mount figures figures' 'mount why why';
+  gap: .25rem 1rem;
+  align-items: center;
+  align-content: center;
+  padding: .75rem .375rem .75rem 0;
+  /* Rows away from the screen cost nothing to lay out or paint. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 6.75rem;
+}
+.row + .row { border-top: 1px solid var(--line); }
+
+.mount {
+  grid-area: mount;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 4.75rem;
+  height: 4.75rem;
+  border: 1px solid transparent;   /* drawn when a system swaps the colours */
+  border-radius: 5px;
+  background: var(--mount);
+}
+.mount::before, .mount img { grid-area: 1 / 1; width: 3.5rem; height: 2.5rem; border-radius: 2px; }
+.mount::before { content: ''; background: var(--table); }
+.mount img { object-fit: cover; }
+.mount.upright::before, .mount.upright img { width: 2.5rem; height: 3.5rem; }
+
+.name { grid-area: name; font-weight: 650; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.folder { font-weight: 400; }
+
+.actions { grid-area: actions; display: flex; gap: .5rem; justify-self: end; }
+
+.figures { grid-area: figures; display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem; }
+.sizes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
+/* Fixed columns, so every new size starts at the same place and its width can
+   be compared down the list. Written out in full on purpose: from the short
+   `font` form plus a percentage, the build makes a rule browsers ignore. */
+.before, .after {
+  min-width: var(--column);
+  font-family: 'Anybody Variable', sans-serif;
+  font-size: var(--figure);
+  font-weight: 400;
+  font-stretch: 150%;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.after { font-weight: 800; font-stretch: var(--width, 150%); }
+.saved { color: var(--moss); font-weight: 650; }
+
+.status.warn { padding: .125rem .625rem; background: var(--amber); }
+.why { grid-area: why; max-width: 42em; padding-top: .5rem; }
+
+/* The one thing that moves: a new size arrives as wide as the old one, then is
+   squeezed to match what was saved. */
+@media (prefers-reduced-motion: no-preference) {
+  .after { transition: font-stretch .7s cubic-bezier(.3, 1.25, .4, 1); }
+  @starting-style { .after { font-stretch: 150%; } }
+}
+
+/* ---- The line at the bottom */
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom));
+  border-top: 2px solid var(--ink);
+  background: var(--table);
+}
+.sum { flex: 1; display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.total { font-size: 1.25rem; font-weight: 700; }
+
+/* ---- Tablets: the same layout, a size smaller */
+
+@media (max-width: 999.98px) {
+  :root { --figure: 1.125rem; --column: 6.25rem; }
+  .table { grid-template-columns: minmax(0, 1fr) 14.5rem; column-gap: 1.5rem; }
+  .figures, .sizes { column-gap: .75rem; }
+}
+
+/* ---- Narrow screens */
+
+@media (max-width: 719.98px) {
+  :root { --edge: 1rem; --column: 5.5rem; }
+  .head { justify-content: space-between; gap: 0 1rem; padding: .75rem 0; }
+  .mark { font-size: 2rem; }
+  .open-settings { display: block; }
+  .private { flex-basis: 100%; font-size: 1rem; }
+  .table { display: block; }
+  .side { display: none; }
+  .opening { min-height: 50vh; }
+  .phone:not(.has-rows) .start, .phone:not(.has-rows) .start button { width: 100%; }
+
+  .row {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'mount name' 'mount actions' 'figures figures' 'why why';
+    row-gap: .375rem;
+    padding-right: 0;
+    contain-intrinsic-size: auto 8.5rem;
+  }
+  .figures, .sizes { column-gap: .625rem; }
+  .saved { font-size: 1rem; }
+  .actions { justify-self: start; }
+  .foot { flex-wrap: wrap; gap: .5rem .75rem; }
+  .foot .solid { flex-basis: 100%; }
+}

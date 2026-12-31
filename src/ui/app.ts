@@ -1,0 +1,263 @@
+// The whole screen: takes files in, hands them to the engine, shows what comes back.
+import type { JobEvents, Limits, Result, Settings } from '../engine/types.ts';
+import { failedText, spokenText, tooManyFiles, totalText, type Tally } from './copy.ts';
+import { el } from './dom.ts';
+import { collectFiles, type Incoming } from './intake.ts';
+import { canRerun, createRowView, isBusy, isReady, type Row, type RowView } from './list.ts';
+import { createSettings, sameSettings } from './settings.ts';
+import { Thumbs } from './thumbs.ts';
+
+export { message, widthFor } from './copy.ts';
+export { collectFiles } from './intake.ts';
+
+export interface Engine {
+  readonly phone: boolean;
+  readonly limits: Limits;
+  readonly maxFiles: number;
+  add(id: number, file: File, s: Settings): void;
+  cancel(id: number): void;
+  rerunAll(jobs: { id: number; file: File }[], s: Settings): void;
+  events: JobEvents | null;
+}
+
+export type Finished = { path: string; file: File; result: Result };
+
+/** How long after the last change of a setting the pictures run again. */
+const SETTLE_MS = 300;
+
+/**
+ * Both Save buttons end up here: one picture as it is, or all of them in one
+ * zip. Task 14 puts the downloads here. Until then it only says what was asked.
+ */
+export function savePictures(items: Finished[], asZip: boolean): void {
+  document.dispatchEvent(new CustomEvent('squeeze:save', { detail: { items, asZip } }));
+}
+
+/** Task 15 puts the "How to check" explanation here. */
+export function showHowToCheck(): void {}
+
+export function startApp(root: HTMLElement, engine: Engine): void {
+  const rows = new Map<number, Row & { view: RowView }>();
+  const thumbs = new Thumbs(engine.limits);
+  let nextId = 1;
+  let settings: Settings;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  let announced = true;   // nothing to say until a batch starts
+
+  // ---- What is on the page
+
+  const button = (text: string, onClick: () => void, className = '') => {
+    const b = el('button', { type: 'button', textContent: text, className });
+    b.addEventListener('click', onClick);
+    return b;
+  };
+
+  const picker = el('input', {
+    type: 'file', multiple: true, hidden: true,
+    // Listing only these makes an iPhone hand over its HEIC photos as JPEG.
+    accept: 'image/jpeg,image/png,image/webp',
+  });
+  const choose = button(engine.phone ? 'Choose pictures' : 'Choose', () => picker.click(), 'solid');
+  const drop = el('section', { className: 'drop', attrs: { 'aria-label': 'Add pictures' } },
+    el('div', { className: 'opening' },
+      ...(engine.phone ? [] : [el('p', { className: 'invite', textContent: 'Drop pictures or folders here' })]),
+      el('p', { className: 'start' }, ...(engine.phone ? [] : ['or']), choose),
+      el('p', { className: 'promise', textContent: 'You get smaller copies back. Your originals stay as they are.' })),
+    picker);
+  const notice = el('p', { className: 'notice', hidden: true });
+
+  const form = createSettings(settingsChanged);
+  settings = form.current();
+  const side = el('aside', { className: 'side', attrs: { 'aria-label': 'Settings' } });
+  const sheet = el('dialog', { className: 'sheet', attrs: { 'aria-label': 'Settings' } });
+  const sheetBody = el('div', { className: 'sheet-body' }, button('Done', () => sheet.close(), 'solid'));
+  sheet.append(sheetBody);
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });   // a tap outside it
+
+  const list = el('ul', { className: 'rows', attrs: { 'aria-label': 'Your pictures' } });
+  const total = el('span', { className: 'total' });
+  const failed = el('span', { className: 'failed' });
+  const saveAll = button('Save all as zip', () => savePictures(finished(), true), 'solid');
+  const foot = el('footer', { className: 'foot', hidden: true },
+    el('p', { className: 'sum' }, total, failed), button('Clear list', clear), saveAll);
+  const live = el('p', { className: 'hush', attrs: { 'aria-live': 'polite' } });
+
+  const letters = [...'Squeeze'].map((c) => el('span', { textContent: c }));
+  root.classList.add('app');
+  root.classList.toggle('phone', engine.phone);
+  root.replaceChildren(
+    el('header', { className: 'head' },
+      el('h1', { attrs: { 'aria-label': 'Squeeze' } }, el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters)),
+      button('Settings', () => sheet.showModal(), 'open-settings'),
+      el('p', { className: 'private' }, 'Your pictures stay on this device', button('How to check', showHowToCheck, 'link'))),
+    el('main', { className: 'table' }, drop, notice, side, list),
+    foot, sheet, live);
+
+  // The same settings sit beside the list on wide screens, and in a sheet at
+  // the bottom on narrow ones.
+  const wide = matchMedia('(min-width: 720px)');
+  const placeSettings = () => {
+    if (sheet.open) sheet.close();
+    if (wide.matches) side.append(form.form);
+    else sheetBody.prepend(form.form);
+  };
+  wide.addEventListener('change', placeSettings);
+  placeSettings();
+
+  // ---- Taking files in
+
+  picker.addEventListener('change', () => {
+    addFiles([...picker.files!].map((file) => ({ path: file.name, file })));
+    picker.value = '';   // so choosing the same file again still counts
+  });
+
+  // The whole window takes drops: a near miss must not open the file instead.
+  let inside = 0;
+  const lit = (on: boolean) => { if (!on) inside = 0; root.classList.toggle('dropping', on); };
+  document.addEventListener('dragenter', (e) => { if (hasFiles(e)) { inside++; lit(true); } });
+  document.addEventListener('dragleave', (e) => { if (hasFiles(e) && --inside <= 0) lit(false); });
+  document.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } });
+  document.addEventListener('drop', (e) => {
+    if (!e.dataTransfer) return;
+    e.preventDefault();
+    lit(false);
+    void takeFrom(e.dataTransfer);
+  });
+  document.addEventListener('paste', (e) => { if (e.clipboardData) void takeFrom(e.clipboardData); });
+
+  async function takeFrom(dt: DataTransfer): Promise<void> {
+    const folders = [...dt.items].some((i) => i.kind === 'file');
+    const files = await collectFiles(dt);
+    if (files.length) addFiles(files);
+    else if (folders) tell('Nothing in there to open. Drop pictures, or a folder of pictures.');
+  }
+
+  function addFiles(files: Incoming[]): void {
+    if (!files.length) return;
+    const busy = [...rows.values()].filter((r) => isBusy(r, settings)).length;
+    const taken = files.slice(0, Math.max(0, engine.maxFiles - busy));
+    tell(taken.length < files.length ? tooManyFiles(engine.phone, engine.maxFiles) : '');
+
+    const added = taken.map(({ path, file }) => {
+      const row: Row = { id: nextId++, path, file, settings, state: 'working', stage: null, result: null, failure: null };
+      const view = createRowView(row, engine, { save: (r) => savePictures([asFinished(r)], false), cancel, retry });
+      const full = Object.assign(row, { view });
+      rows.set(row.id, full);
+      view.render(settings);
+      thumbs.watch(view.mount, file, view.img);
+      return full;
+    });
+    list.append(...added.map((r) => r.view.li));
+    if (added.length) announced = false;
+    refresh();
+    for (const row of added) engine.add(row.id, row.file, row.settings);
+  }
+
+  // ---- Running
+
+  engine.events = {
+    onStage: (id, stage) => change(id, (row) => { row.stage = stage; }),
+    onDone: (id, result) => change(id, (row) => { row.state = 'done'; row.result = result; }),
+    onFail: (id, code, detail) => change(id, (row) => {
+      row.state = 'failed';
+      row.result = null;
+      row.failure = { code, ...(detail ? { detail } : {}) };
+    }),
+  };
+
+  function change(id: number, update: (row: Row) => void): void {
+    const row = rows.get(id);
+    if (row?.state !== 'working') return;   // cancelled or cleared a moment ago
+    update(row);
+    row.view.render(settings);
+    if ((row.state as Row['state']) !== 'working') refresh();
+  }
+
+  function restart(row: Row): void {
+    Object.assign(row, { settings, state: 'working', stage: null, failure: null } satisfies Partial<Row>);
+    announced = false;
+  }
+
+  function cancel(row: Row): void {
+    engine.cancel(row.id);
+    Object.assign(row, { state: 'cancelled', result: null, failure: null } satisfies Partial<Row>);
+    rows.get(row.id)!.view.render(settings);
+    refresh();
+  }
+
+  function retry(row: Row): void {
+    restart(row);
+    rows.get(row.id)!.view.render(settings);
+    refresh();
+    engine.add(row.id, row.file, settings);
+  }
+
+  function settingsChanged(next: Settings): void {
+    settings = next;
+    // Rows stop counting as finished at once, long before they run again.
+    for (const row of rows.values()) row.view.render(settings);
+    refresh();
+    clearTimeout(settling);
+    settling = setTimeout(rerun, SETTLE_MS);
+  }
+
+  function rerun(): void {
+    const again = [...rows.values()].filter(canRerun);
+    if (again.every((row) => sameSettings(row.settings, settings))) return;
+    for (const row of again) { restart(row); row.view.render(settings); }
+    refresh();
+    engine.rerunAll(again.map(({ id, file }) => ({ id, file })), settings);
+  }
+
+  function clear(): void {
+    clearTimeout(settling);
+    for (const row of rows.values()) if (row.state === 'working') engine.cancel(row.id);
+    rows.clear();
+    thumbs.clear();
+    list.replaceChildren();
+    announced = true;
+    tell('');
+    refresh();
+    choose.focus();
+  }
+
+  // ---- The line at the bottom
+
+  const asFinished = ({ path, file, result }: Row): Finished => ({ path, file, result: result! });
+  const finished = () => [...rows.values()].filter((r) => isReady(r, settings)).map(asFinished);
+
+  function refresh(): void {
+    const tally: Tally = { done: 0, failed: 0, before: 0, after: 0 };
+    let busy = 0;
+    for (const row of rows.values()) {
+      if (isBusy(row, settings)) busy++;
+      else if (row.state === 'failed') tally.failed++;
+      else if (row.result) {
+        tally.done++;
+        tally.before += row.file.size;
+        tally.after += row.result.bytes.length;
+      }
+    }
+    root.classList.toggle('has-rows', rows.size > 0);
+    foot.hidden = rows.size === 0;
+    total.textContent = busy ? `${rows.size - busy} of ${rows.size} finished` : totalText(tally);
+    failed.textContent = busy ? '' : failedText(tally.failed);
+    saveAll.disabled = busy > 0 || tally.done === 0;
+    if (!busy && !announced) {
+      announced = true;
+      say(spokenText(tally));
+    }
+  }
+
+  /** Shows a message under the drop area, or takes it away. */
+  function tell(text: string): void {
+    notice.textContent = text;
+    notice.hidden = !text;
+    if (text) say(text);
+  }
+
+  /** The one place a screen reader listens to. */
+  function say(text: string): void { live.textContent = text; }
+}
+
+const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
