@@ -92,10 +92,10 @@ test "exact joins all see-through pixels" {
 }
 
 test "max_error" {
-    assert squeeze.palette.max_error(80) == 10310
-    assert squeeze.palette.max_error(85) == 8805
-    assert squeeze.palette.max_error(0) == 163340
-    assert squeeze.palette.max_error(100) == 5170
+    assert squeeze.palette.max_error(80) == 4500
+    assert squeeze.palette.max_error(85) == 3845
+    assert squeeze.palette.max_error(0) == 71290
+    assert squeeze.palette.max_error(100) == 2260
 }
 
 test "distance" {
@@ -122,7 +122,7 @@ test "four flat colours" {
 }
 
 test "solid stays solid" {
-    let .Some(pal) = squeeze.palette.choose(ramp(true), squeeze.palette.max_error(20)) else { assert false; return }
+    let .Some(pal) = squeeze.palette.choose(ramp(true), 81_860) else { assert false; return }
     assert pal.colours.len() > 4
     let solid = true
     for c in pal.colours { if c >> 24 != 255 { solid = false } }
@@ -130,7 +130,7 @@ test "solid stays solid" {
 }
 
 test "see-through stays see-through" {
-    let .Some(pal) = squeeze.palette.choose(ramp(false), squeeze.palette.max_error(20)) else { assert false; return }
+    let .Some(pal) = squeeze.palette.choose(ramp(false), 81_860) else { assert false; return }
     let clear: u64 = 0
     for c in pal.colours { if c == 0 { clear += 1 } }
     assert clear == 1
@@ -144,8 +144,7 @@ test "a picture with nothing to see needs one colour" {
 test "the promised error holds for every pixel" {
     for solid in [true, false] {
         let img = ramp(solid)
-        for quality in [0u32, 20] {
-            let limit = squeeze.palette.max_error(quality)
+        for limit in [163_340u64, 81_860] {
             let .Some(pal) = squeeze.palette.choose(img, limit) else { assert false; return }
             assert pal.error <= limit
             // Pixels pick their own nearest colour, so they can only do better.
@@ -154,10 +153,10 @@ test "the promised error holds for every pixel" {
     }
 }
 
-test "lower quality needs fewer colours" {
+test "a looser limit needs fewer colours" {
     let img = ramp(true)
-    let .Some(low) = squeeze.palette.choose(img, squeeze.palette.max_error(0)) else { assert false; return }
-    let .Some(high) = squeeze.palette.choose(img, squeeze.palette.max_error(20)) else { assert false; return }
+    let .Some(low) = squeeze.palette.choose(img, 163_340) else { assert false; return }
+    let .Some(high) = squeeze.palette.choose(img, 81_860) else { assert false; return }
     assert low.colours.len() + 10 < high.colours.len()
 }
 
@@ -169,7 +168,7 @@ test "noise is refused" {
 }
 
 test "same input, same palette" {
-    let limit = squeeze.palette.max_error(20)
+    let limit = 81_860
     let .Some(one) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
     let .Some(two) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
     assert one.colours == two.colours

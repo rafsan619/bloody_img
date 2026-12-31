@@ -82,11 +82,11 @@ HEIC is left out because only Safari can open it, and reading pixels back throug
 
 If a PNG cannot meet its quality target with 256 colours, it is probably a photo. It is saved losslessly, and its row says: "This looks like a photo. JPEG would be much smaller."
 
-**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). These are starting values, tuned once in Task 6.
+**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](../../results/palette-tuning.md). Even areas count up to 16 times, because a changed colour shows most there.
 
 | Quality | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Max error | 163340 | 115630 | 81860 | 57950 | 41030 | 29050 | 20560 | 14560 | 10310 | 7300 | 5170 |
+| Max error | 71290 | 50470 | 35730 | 25290 | 17910 | 12680 | 8970 | 6350 | 4500 | 3190 | 2260 |
 
 ### Rules that protect people's pictures
 

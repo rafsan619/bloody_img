@@ -1,5 +1,69 @@
 namespace palette_try
 
-/// Tuning-only build. Task 6 adds the palette entry point.
+/// Tuning-only build, driven by a script that compares sizes and quality.
 @export("sqt_abi")
-pub fn sqt_abi() -> u32 { 1 }
+pub fn sqt_abi() -> u32 { 2 }
+
+struct Pic { img: image.Image }
+struct Out { bytes: Vec<u8> }
+
+/// Opens a picture and returns its handle, or 0.
+@export("sqt_open")
+pub fn sqt_open(bytes: [u8]) -> u64 {
+    let caps = image.Caps { max_pixels: image.MAX_RASTER_PIXELS, max_chunks: 1_000_000 }
+    let img = try { image.decode(bytes, caps)? } catch { _ => return 0u64 }
+    std.hot.try_box_new<Pic>(Pic { img: move img }).ok() ?? 0u64
+}
+
+struct Tried { bytes: Vec<u8> = [], colours: u32 = 0, error: u32 = 0, dither: u32 = 0 }
+
+priv fn attempt(img: view image.Image, limit: u32, dither: u32, step: u32) -> Tried {
+    if step == 4 {
+        let level = squeeze.png_out.level_for(img.pixels.len() / 4)
+        return Tried { bytes: squeeze.png_out.write_truecolour(img, level) }
+    }
+    let .Some(pal) = squeeze.palette.choose(img, limit.to_u64()) else { return Tried {} }
+    let strength = if dither <= 16 { dither } else if squeeze.palette_map.is_flat(img) { 0 } else { 10 }
+    let done = Tried { colours: pal.colours.len().to_u32(), error: pal.error.to_u32(), dither: strength }
+    if step == 1 { return done }
+    let ix = squeeze.palette_map.apply(img, pal, strength)
+    if step == 2 { return done }
+    let level = squeeze.png_out.level_for(ix.indices.len())
+    done.bytes = squeeze.png_out.write_indexed(ix, level) ?? []
+    done
+}
+
+/// Reduces and saves a picture. `limit` is the largest error in thousandths.
+/// `dither` is 0 to 16, or more for the default. `step` 1 stops after choosing
+/// colours, 2 after mapping, 3 saves, and 4 saves without reducing. Fills 12 bytes: colours, error, dither.
+/// Returns the PNG's handle. It is empty when there is no PNG.
+@export("sqt_palette")
+pub fn sqt_palette(pic: u64, limit: u32, dither: u32, step: u32, mut info: [u8]) -> u64 {
+    if info.len() < 12 { return 0u64 }
+    for i in 0..12u64 { info[i] = 0 }
+    let made = std.hot.try_with_box<Pic, Tried>(pic) { p => attempt(p.img, limit, dither, step) }
+    let .Some(tried) = made else { return 0u64 }
+    std.bytes.store_u32_le_slice(mut info, 0, tried.colours)
+    std.bytes.store_u32_le_slice(mut info, 4, tried.error)
+    std.bytes.store_u32_le_slice(mut info, 8, tried.dither)
+    std.hot.try_box_new<Out>(Out { bytes: move tried.bytes }).ok() ?? 0u64
+}
+
+@export("sqt_out_len")
+pub fn sqt_out_len(out: u64) -> u32 {
+    std.hot.try_with_box<Out, u32>(out) { o => o.bytes.len().to_u32() } ?? 0
+}
+
+@export("sqt_out_read")
+pub fn sqt_out_read(out: u64, mut dst: [u8]) -> u32 {
+    let .Some(o) = std.hot.try_box_take<Out>(out) else { return 0 }
+    let copied = std.slice.copy_bytes(mut dst, o.bytes)
+    std.hot.box_put<Out>(out, move o)
+    copied.to_u32()
+}
+
+@export("sqt_free")
+pub fn sqt_free(pic: u64, out: u64) {
+    let _ = std.hot.try_box_drop<Pic>(pic)
+    let _ = std.hot.try_box_drop<Out>(out)
+}

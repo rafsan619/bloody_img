@@ -1,0 +1,132 @@
+namespace squeeze.palette_map.tests
+
+/// Repeatable random numbers.
+struct Dice { state: u64 }
+
+@overflow(wrap)
+fn Dice.roll(mut d: Dice, sides: u64) -> u64 {
+    d.state = d.state * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407
+    (d.state >> 33) % sides
+}
+
+fn picture(w: u32, h: u32, colours: [u32]) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity_u8(colours.len() * 4)
+    for c in colours { pixels.push_u32_le(c) }
+    image.Image { w, h, pixels: move pixels }
+}
+
+fn palette(move colours: Vec<u32>) -> squeeze.palette.Palette {
+    squeeze.palette.Palette { colours: move colours, error: 0 }
+}
+
+fn noise(w: u32, h: u32, seed: u64) -> image.Image {
+    let d = Dice { state: seed }
+    let colours: Vec<u32> = []
+    for _ in 0..w.to_u64() * h.to_u64() { colours.push(d.roll(4_294_967_296).to_u32()) }
+    picture(w, h, colours)
+}
+
+test "nearest without dithering" {
+    let img = noise(50, 20, 1)
+    let d = Dice { state: 2 }
+    let colours: Vec<u32> = []
+    for _ in 0..64u64 { colours.push(d.roll(4_294_967_296).to_u32()) }
+    let ix = squeeze.palette_map.apply(img, palette(colours.clone()), 0)
+    assert ix.w == 50 && ix.h == 20 && ix.indices.len() == 1000
+    let wrong: u64 = 0
+    for i in 0..1000u64 {
+        let c = std.bytes.load_u32_le(img.pixels, i * 4)
+        let best = std.u32.MAX
+        for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
+        if squeeze.palette.distance(c, colours[ix.indices[i].to_u64()]) != best { wrong += 1 }
+    }
+    assert wrong == 0
+}
+
+test "dithering keeps the average" {
+    let greys: Vec<u32> = Vec.filled(64 * 64, 0xff64_6464)
+    let ix = squeeze.palette_map.apply(picture(64, 64, greys), palette([0xff00_0000u32, 0xffff_ffff]), 16)
+    let whites: u64 = 0
+    for i in ix.indices { whites += i.to_u64() }
+    let average = whites * 255 / 4096
+    assert average >= 96 && average <= 104
+}
+
+test "a colour the palette has is left alone" {
+    // Grey needs dithering, the black next to it does not.
+    let colours: Vec<u32> = []
+    for _ in 0..32u64 { for x in 0..32u64 { colours.push(if x < 16 { 0xff64_6464 } else { 0xff00_0000 }) } }
+    let ix = squeeze.palette_map.apply(picture(32, 32, colours), palette([0xff00_0000u32, 0xffff_ffff]), 16)
+    let speckles: u64 = 0
+    let whites: u64 = 0
+    for i in 0..1024u64 {
+        if ix.indices[i] == 1 { if i % 32 < 16 { whites += 1 } else { speckles += 1 } }
+    }
+    assert whites > 100
+    assert speckles == 0
+}
+
+test "no speckles in see-through areas" {
+    // Left half see-through, hiding bright colours. Right half grey.
+    let hidden: Vec<u32> = []
+    let plain: Vec<u32> = []
+    for _ in 0..32u64 {
+        for x in 0..32u64 {
+            hidden.push(if x < 16 { 0x00ff_ffff } else { 0xff64_6464 })
+            plain.push(if x < 16 { 0x0000_0000 } else { 0xff64_6464 })
+        }
+    }
+    let colours: Vec<u32> = [0xff00_0000u32, 0x0000_0000, 0xffff_ffff]
+    let one = squeeze.palette_map.apply(picture(32, 32, hidden), palette(colours.clone()), 16)
+    let two = squeeze.palette_map.apply(picture(32, 32, plain), palette(move colours), 16)
+    let speckles: u64 = 0
+    let holes: u64 = 0
+    for i in 0..1024u64 {
+        if i % 32 < 16 && one.indices[i] != 1 { speckles += 1 }
+        if i % 32 >= 16 && one.indices[i] == 1 { holes += 1 }
+    }
+    assert speckles == 0
+    assert holes == 0
+    // Hidden colours change nothing next to them either.
+    assert std.bytes.eq(one.indices, two.indices)
+}
+
+test "see-through pixels pass no error on" {
+    // One grey column beside a see-through one, so each grey pixel hears only
+    // from the grey pixel above it. With 5 sixteenths of the error, never enough
+    // to turn it white.
+    let colours: Vec<u32> = []
+    for _ in 0..40u64 { colours.push(0x0000_0000); colours.push(0xff50_5050) }
+    let ix = squeeze.palette_map.apply(picture(2, 40, colours), palette([0x0000_0000u32, 0xff00_0000, 0xffff_ffff]), 16)
+    let whites: u64 = 0
+    for i in ix.indices { if i == 2 { whites += 1 } }
+    assert whites == 0
+}
+
+test "is_flat" {
+    let blocks: Vec<u32> = []
+    for y in 0..32u32 { for x in 0..32u32 { blocks.push(if (x / 8 + y / 8) % 2 == 0 { 0xff10_2030 } else { 0xffe0_d0c0 }) } }
+    assert squeeze.palette_map.is_flat(picture(32, 32, blocks))
+    assert !squeeze.palette_map.is_flat(noise(32, 32, 9))
+}
+
+test "is_flat needs half the pixels" {
+    // Rows of pairs: every second pixel equals the one before it.
+    let pairs: Vec<u32> = []
+    for x in 0..64u32 { pairs.push(0xff00_0000 | (x / 2)) }
+    assert squeeze.palette_map.is_flat(picture(64, 1, pairs))
+    pairs[1] = 0xffff_ffff
+    assert !squeeze.palette_map.is_flat(picture(64, 1, pairs))
+}
+
+test "to_image" {
+    let colours: Vec<u32> = [0xff01_0203u32, 0x8004_0506, 0x0000_0000]
+    let ix = squeeze.png_out.Indexed { w: 3, h: 2, palette: move colours, indices: [0u8, 1, 2, 2, 1, 0] }
+    let img = squeeze.palette_map.to_image(ix)
+    assert img.w == 3 && img.h == 2 && img.pixels.len() == 24
+    let same = true
+    for i in 0..6u64 {
+        if std.bytes.load_u32_le(img.pixels, i * 4) != ix.palette[ix.indices[i].to_u64()] { same = false }
+    }
+    assert same
+}

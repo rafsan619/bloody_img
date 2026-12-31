@@ -9,8 +9,8 @@ namespace squeeze.palette
 pub struct Palette { colours: Vec<u32>, error: u64 }
 
 /// Largest error allowed at quality 0, 10, 20 and so on. The same table is in
-/// the design document.
-priv const LIMITS: [u64; 11] = [163340, 115630, 81860, 57950, 41030, 29050, 20560, 14560, 10310, 7300, 5170]
+/// the design document, and docs/results/palette-tuning.md says why.
+priv const LIMITS: [u64; 11] = [71290, 50470, 35730, 25290, 17910, 12680, 8970, 6350, 4500, 3190, 2260]
 
 priv const MAX_COLOURS: u64 = 256
 priv const MAX_ROUNDS: u64 = 8

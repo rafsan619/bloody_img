@@ -1,0 +1,89 @@
+/// Applying a palette to a picture.
+namespace squeeze.palette_map
+
+/// Drawings and screenshots with large even areas. Dithering only hurts them.
+/// True when at least half the pixels equal their left neighbour.
+pub fn is_flat(img: view image.Image) -> bool {
+    let px = img.pixels.view_of()
+    let w = img.w.to_u64()
+    let same: u64 = 0
+    for y in 0..img.h.to_u64() {
+        let left = std.bytes.load_u32_le(px, y * w * 4)
+        for x in 1..w {
+            let c = std.bytes.load_u32_le(px, (y * w + x) * 4)
+            if c == left { same += 1 }
+            left = c
+        }
+    }
+    same * 2 >= w * img.h.to_u64()
+}
+
+/// Channel `c` of `p` with the error passed on by its neighbours, 0 to 255.
+@inline
+priv fn nudged(p: u32, c: u64, error: i16, dither: i32) -> u32 {
+    let level = ((p >> (c * 8).to_u8()) & 255).to_i32() + ((error.to_i32() * dither + 128) >> 8)
+    std.num.clamp<i32>(level, 0, 255).to_u32()
+}
+
+/// Gives every pixel its nearest palette colour. `dither` is how much of each
+/// pixel's error is passed to its neighbours, from 0 (none) to 16 (all of it).
+pub fn apply(img: view image.Image, pal: view squeeze.palette.Palette, dither: u32) -> squeeze.png_out.Indexed {
+    let near = squeeze.palette_near.Near.new(pal.colours)
+    let px = img.pixels.view_of()
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let indices: Vec<u8> = Vec.filled(w * h, 0)
+    let out = indices.view_of_mut()
+    let strength = std.num.min<u32>(dither, 16).to_i32()
+
+    // Floyd-Steinberg (1976) errors in sixteenths, for this row and the next,
+    // with a spare pixel at each end.
+    let stride = (w + 2) * 4
+    let errors: Vec<i16> = Vec.filled(stride * 2, 0)
+    let e = errors.view_of_mut()
+
+    let used = near.find(0, 0)
+
+    for y in 0..h {
+        let here = (y & 1) * stride
+        let below = stride - here
+        let forward = y & 1 == 0
+        for step in 0..w {
+            let x = if forward { step } else { w - 1 - step }
+            let i = y * w + x
+            let p = squeeze.palette_near.premultiply(std.bytes.load_u32_le(px, i * 4))
+            // A colour the palette has needs no help, and neither does a
+            // see-through pixel. Errors stop here, so even areas stay even.
+            if strength == 0 || p >> 24 == 0 || near.exact(p) is .Some(_) {
+                used = near.find(p, used)
+                out[i] = used.to_u8()
+                continue
+            }
+            let at = (x + 1) * 4
+            let wanted: u32 = 0
+            for c in 0..4u64 { wanted |= nudged(p, c, e[here + at + c], strength) << (c * 8).to_u8() }
+            used = near.find(wanted, used)
+            out[i] = used.to_u8()
+            let got = near.colours[used]
+            let ahead = if forward { at + 4 } else { at - 4 }
+            let behind = if forward { at - 4 } else { at + 4 }
+            for c in 0..4u64 {
+                let shift = (c * 8).to_u8()
+                let miss = (((wanted >> shift) & 255).to_i32() - ((got >> shift) & 255).to_i32()).to_i16()
+                e[here + ahead + c] += miss * 7
+                e[below + behind + c] += miss * 3
+                e[below + at + c] += miss * 5
+                e[below + ahead + c] += miss
+            }
+        }
+        for k in here..here + stride { e[k] = 0 }
+    }
+    squeeze.png_out.Indexed { w: img.w, h: img.h, palette: pal.colours.clone(), indices: move indices }
+}
+
+pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image {
+    let pixels: Vec<u8> = Vec.filled(ix.indices.len() * 4, 0)
+    let dst = pixels.view_of_mut()
+    for i in 0..ix.indices.len() { std.bytes.store_u32_le_slice(mut dst, i * 4, ix.palette[ix.indices[i].to_u64()]) }
+    image.Image { w: ix.w, h: ix.h, pixels: move pixels }
+}
