@@ -427,6 +427,11 @@ test.describe('for everyone', () => {
       await page.setViewportSize({ width, height: 800 });
       const check = async () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        // Rows clip what sticks out instead of scrolling, so look for that too.
+        const cut = await page.locator('.row *:visible').evaluateAll((all) => all
+          .filter((e) => e.getBoundingClientRect().right > e.closest('.row')!.getBoundingClientRect().right + 0.5)
+          .map((e) => `${e.className} ${e.textContent}`));
+        expect(cut).toEqual([]);
         expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
         const small = await page.locator('button:visible, select:visible, input[type=range]:visible').evaluateAll((all) => all
           .map((e) => ({ t: e.textContent || e.id, r: e.getBoundingClientRect() }))

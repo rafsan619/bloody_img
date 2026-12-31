@@ -1,5 +1,6 @@
 // The whole screen: takes files in, hands them to the engine, shows what comes back.
 import type { JobEvents, Limits, Result, Settings } from '../engine/types.ts';
+import { openCompare } from './compare.ts';
 import { failedText, spokenText, tooManyFiles, totalText, type Tally } from './copy.ts';
 import { el } from './dom.ts';
 import { collectFiles, type Incoming } from './intake.ts';
@@ -140,7 +141,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
 
     const added = taken.map(({ path, file }) => {
       const row: Row = { id: nextId++, path, file, settings, state: 'working', stage: null, result: null, failure: null };
-      const view = createRowView(row, engine, { save: (r) => savePictures([asFinished(r)], false), cancel, retry });
+      const view = createRowView(row, engine, { compare, save: (r) => savePictures([asFinished(r)], false), cancel, retry });
       const full = Object.assign(row, { view });
       rows.set(row.id, full);
       view.render(settings);
@@ -176,6 +177,11 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   function restart(row: Row): void {
     Object.assign(row, { settings, state: 'working', stage: null, failure: null } satisfies Partial<Row>);
     announced = false;
+  }
+
+  function compare({ file, result }: Row, opener: HTMLElement): void {
+    const { bytes, kind } = result!;
+    openCompare(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${kind}` }), file.name, opener);
   }
 
   function cancel(row: Row): void {

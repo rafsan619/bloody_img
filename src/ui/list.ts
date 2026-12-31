@@ -15,7 +15,7 @@ export type Row = {
   failure: { code: FailCode; detail?: FailDetail } | null;
 };
 
-export type RowActions = Record<'save' | 'cancel' | 'retry', (row: Row, button: HTMLElement) => void>;
+export type RowActions = Record<'compare' | 'save' | 'cancel' | 'retry', (row: Row, button: HTMLElement) => void>;
 
 export type RowView = { readonly li: HTMLLIElement; readonly mount: HTMLElement; readonly img: HTMLImageElement; render(settings: Settings): void };
 
@@ -61,6 +61,7 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     b.addEventListener('click', () => onClick(b));
     return b;
   };
+  const compare = button('Compare', (b) => actions.compare(row, b));
   const save = button('Save', (b) => actions.save(row, b));
   const cancel = button('Cancel', (b) => actions.cancel(row, b));
   const retry = button('Try again', (b) => actions.retry(row, b));
@@ -70,11 +71,11 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
   });
   ask.setAttribute('aria-expanded', 'false');
   ask.setAttribute('aria-controls', why.id);
-  const buttons = [save, cancel, retry, ask];
+  const buttons = [compare, save, cancel, retry, ask];
 
   const li = el('li', { className: 'row' },
     mount,
-    el('p', { className: 'name' }, ...(slash ? [el('span', { className: 'folder', textContent: path.slice(0, slash) })] : []), name),
+    el('p', { className: 'name', title: path }, ...(slash ? [el('span', { className: 'folder', textContent: path.slice(0, slash) })] : []), name),
     el('div', { className: 'figures' }, sizes, status), why,
     el('div', { className: 'actions' }, ...buttons));
 
@@ -109,6 +110,7 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     status.classList.toggle('warn', warn);
 
     save.hidden = busy || state !== 'done';
+    compare.hidden = save.hidden || kept;   // a kept picture has no "after"
     cancel.hidden = !busy;
     retry.hidden = busy || !(state === 'cancelled' || (failure && WORTH_RETRYING.has(failure.code)));
     ask.hidden = busy || failure?.code !== 'heic';
