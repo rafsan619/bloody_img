@@ -1,0 +1,136 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 3 * * *' # only the long search for crashes
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash # stops at the first failure, also inside pipes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  BLOOD_VERSION: 0.0.28
+  BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+  BLOOD_COMMIT: c3b7430d145ebedb7248e0b92a86780d14c8c211
+  BLOOD_CC: /usr/bin/clang-23
+  BLOOD_WASM_LD: /usr/bin/wasm-ld-23
+
+jobs:
+  # Everything on Linux. The module and the site to publish always come from here.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+
+      - name: Install Clang and LLD 23
+        run: |
+          curl -fsSL --proto '=https' https://apt.llvm.org/llvm-snapshot.gpg.key -o "$RUNNER_TEMP/llvm.key"
+          got=$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.key" | awk -F: '$1 == "fpr" && !n++ { print $10 }')
+          test "$got" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          sudo gpg --dearmor --yes -o /usr/share/keyrings/apt-llvm.gpg "$RUNNER_TEMP/llvm.key"
+          echo 'deb [signed-by=/usr/share/keyrings/apt-llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends clang-23 lld-23
+          # Earlier 23s could silently get loops wrong.
+          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' clang-23)" ge '1:23.1.8~'
+
+      - name: Install Blood
+        run: |
+          cd "$RUNNER_TEMP"
+          from=https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION
+          archive=blood-$BLOOD_VERSION-linux-x86_64.tar.gz
+          curl -fsSLO "$from/$archive" -O "$from/SHA256SUMS.txt"
+          echo "$BLOOD_SHA256  $archive" | sha256sum -c -
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/$BLOOD_COMMIT/tools/install/install.sh" -o install.sh
+          sh install.sh --version "$BLOOD_VERSION" --archive "$archive" --checksums SHA256SUMS.txt
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build the module twice, from nothing. Both must be the same
+        run: |
+          BLOOD_CACHE_DIR=$(mktemp -d) npm run build:release
+          mv build/release.wasm build/first.wasm
+          BLOOD_CACHE_DIR=$(mktemp -d) npm run build:release
+          cmp build/first.wasm build/release.wasm
+          echo "::notice title=Module::$(node scripts/size.mjs build/release.wasm --max-gzip 300000)"
+      - run: blood check
+      - run: blood test squeeze --engine vm
+      - run: npx tsc
+
+      - name: Node tests
+        run: |
+          set -o pipefail
+          CORE_WASM=build/release.wasm npm run -s test:node 2>&1 | tee node.log || {
+            grep -E '^✖' node.log | sort -u | head -20 | sed 's/^/::error title=Node test::/'; exit 1; }
+          echo "::notice title=Node tests::$(grep -E '^ℹ (pass|fail|skipped)' node.log | tr '\n' ' ')"
+
+      - name: Gate 1
+        run: |
+          node scripts/gate1.mjs | tee gate1.log || failed=1
+          grep -E '^\| [0-9]' gate1.log | sed 's/^/::notice title=Gate 1 on Linux::/' | head -9
+          test -z "$failed"
+
+      - name: Build the site
+        run: |
+          npx vite build && mv dist site
+          UI_TEST=1 npx vite build
+      - run: npx playwright install --with-deps chromium firefox
+      - name: Chromium and Firefox
+        run: node scripts/browser-tests.mjs chromium firefox
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: site, path: site, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: for-webkit
+          path: |
+            dist
+            build/release.wasm
+
+  # Playwright's WebKit is closest to Safari on a Mac.
+  webkit:
+    needs: linux
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: for-webkit }
+      - run: npx playwright install webkit
+      - name: WebKit
+        run: node scripts/browser-tests.mjs webkit
+
+  fuzz:
+    if: github.event_name == 'schedule'
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: for-webkit }
+      - run: node --test test/engine/fuzz.test.ts
+        env: { FUZZ_MINUTES: 10, CORE_WASM: build/release.wasm }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: crashes, path: build/crashes }

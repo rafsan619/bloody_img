@@ -1,0 +1,312 @@
+{
+ "odd-16bit.png": {
+  "same": "bb71e8b4105cbe35",
+  "webp 500": "bde2f5603caffd8e",
+  "jpeg 90 300": "e51cd0a50843df9e"
+ },
+ "odd-1x1.png": {
+  "same": "1b16f2f2fc798f08",
+  "webp 500": "b48820362cefbc27",
+  "jpeg 90 300": "df115d15f428bb01"
+ },
+ "odd-1x20000.png": {
+  "same": "9b580170bae14ce5",
+  "webp 500": "310b4170176b725c",
+  "jpeg 90 300": "10945ab6021dc23d"
+ },
+ "odd-animated.webp": {
+  "same": "0b0822933364337e",
+  "webp 500": "0b0822933364337e",
+  "jpeg 90 300": "0b0822933364337e"
+ },
+ "odd-cmyk.jpg": {
+  "same": "6d26fe4a75f71e4b",
+  "webp 500": "88f86916a8c48679",
+  "jpeg 90 300": "8dc2c2064d540d1d"
+ },
+ "odd-gps.jpg": {
+  "same": "6dea5dc7364571ee",
+  "webp 500": "e1c206f81d621a58",
+  "jpeg 90 300": "a369de69c171c61e"
+ },
+ "odd-grey.jpg": {
+  "same": "3825e61f9788f4b7",
+  "webp 500": "c3a33bb911f04dd1",
+  "jpeg 90 300": "3c314d6bb5edca06"
+ },
+ "odd-interlaced.png": {
+  "same": "bb71e8b4105cbe35",
+  "webp 500": "bde2f5603caffd8e",
+  "jpeg 90 300": "e51cd0a50843df9e"
+ },
+ "odd-lossless.webp": {
+  "same": "bde2f5603caffd8e",
+  "webp 500": "bde2f5603caffd8e",
+  "jpeg 90 300": "e51cd0a50843df9e"
+ },
+ "odd-lossy.webp": {
+  "same": "b06dafa37abc966d",
+  "webp 500": "b06dafa37abc966d",
+  "jpeg 90 300": "f563eed722ed6d43"
+ },
+ "odd-p3.jpg": {
+  "same": "a6f4ce0abe0740b1",
+  "webp 500": "0dc31a0f4f564783",
+  "jpeg 90 300": "48c66555f813ff0d"
+ },
+ "odd-palette.png": {
+  "same": "614801fca155e9eb",
+  "webp 500": "7b4dae686d4bd678",
+  "jpeg 90 300": "d33ccb9062153df9"
+ },
+ "odd-png-named.jpg": {
+  "same": "bb71e8b4105cbe35",
+  "webp 500": "bde2f5603caffd8e",
+  "jpeg 90 300": "e51cd0a50843df9e"
+ },
+ "odd-progressive.jpg": {
+  "same": "6dea5dc7364571ee",
+  "webp 500": "e1c206f81d621a58",
+  "jpeg 90 300": "a369de69c171c61e"
+ },
+ "odd-turned-1.jpg": {
+  "same": "d5718c3865c4945a",
+  "webp 500": "50b979cd08798223",
+  "jpeg 90 300": "dad044d46563fab0"
+ },
+ "odd-turned-2.jpg": {
+  "same": "aeb652eb9ad05f03",
+  "webp 500": "46fa63b06bd5137b",
+  "jpeg 90 300": "1c4217c3e6972eb9"
+ },
+ "odd-turned-3.jpg": {
+  "same": "c08ff29482819fad",
+  "webp 500": "57efdff248a6ff78",
+  "jpeg 90 300": "07554a595df98e69"
+ },
+ "odd-turned-4.jpg": {
+  "same": "e37dc07e0403e033",
+  "webp 500": "ee961d861444cae7",
+  "jpeg 90 300": "0493b155695a2b79"
+ },
+ "odd-turned-5.jpg": {
+  "same": "6f7077a618656f54",
+  "webp 500": "56222031bd5ba468",
+  "jpeg 90 300": "d1d59025d7361e78"
+ },
+ "odd-turned-6.jpg": {
+  "same": "fe78484b137765e0",
+  "webp 500": "30ac9dc7f65b716e",
+  "jpeg 90 300": "a6967b6ab55004bd"
+ },
+ "odd-turned-7.jpg": {
+  "same": "1c2d451064a5f51a",
+  "webp 500": "4756126b95343bd5",
+  "jpeg 90 300": "3b4aaeba9e7ed0cf"
+ },
+ "odd-turned-8.jpg": {
+  "same": "6ee441c48692508b",
+  "webp 500": "c82c4807591f0264",
+  "jpeg 90 300": "5f275941b12cd77e"
+ },
+ "photo-coin.jpg": {
+  "same": "b5d0648c6225a82d",
+  "webp 500": "6d191e427700b1eb",
+  "jpeg 90 300": "39832803149b9b66"
+ },
+ "photo-flowers.jpg": {
+  "same": "463b227580507f9b",
+  "webp 500": "3e82ab44943e075a",
+  "jpeg 90 300": "d0679d1c8075e9cb"
+ },
+ "photo-goose.jpg": {
+  "same": "27a9ebe7fa096fce",
+  "webp 500": "5796c22ee7c47ede",
+  "jpeg 90 300": "b1c2cc361050e835"
+ },
+ "photo-jellyfish.jpg": {
+  "same": "c5b54c5253bf522f",
+  "webp 500": "9604c4c555c7e7d8",
+  "jpeg 90 300": "72d1d2631c3565c0"
+ },
+ "photo-noodles.jpg": {
+  "same": "dcb57a1dbe9eaf3d",
+  "webp 500": "96c119bc43e982ec",
+  "jpeg 90 300": "45531d9780f5bf89"
+ },
+ "photo-ship.jpg": {
+  "same": "4cf801a75c3788a9",
+  "webp 500": "c0c256c29ae84e83",
+  "jpeg 90 300": "37f7b1df1535ed33"
+ },
+ "photo-squirrel.jpg": {
+  "same": "47acc124918e0d30",
+  "webp 500": "4abc271badaf6d6b",
+  "jpeg 90 300": "9a9c2910934c45a1"
+ },
+ "photo-temple.jpg": {
+  "same": "8997acb89b58cd00",
+  "webp 500": "7db9e93827cbdacd",
+  "jpeg 90 300": "69f9908b03334b9b"
+ },
+ "photo-tokyo.jpg": {
+  "same": "7ea02f19084c67ad",
+  "webp 500": "21161501d2b0e6c2",
+  "jpeg 90 300": "d17d00fb20945421"
+ },
+ "photo-village.jpg": {
+  "same": "9a1d54a5c94bf355",
+  "webp 500": "dd0efb5b67f1beb2",
+  "jpeg 90 300": "cc4116b1d99cc6a9"
+ },
+ "screen-article.png": {
+  "same": "c38e9b053c702287",
+  "webp 500": "bf9b965f1f847bc8",
+  "jpeg 90 300": "1f18a1a09da11af4"
+ },
+ "screen-chart.png": {
+  "same": "af85de4be246752f",
+  "webp 500": "ecc211607edd5370",
+  "jpeg 90 300": "4d44287ca2c3804f"
+ },
+ "screen-code.png": {
+  "same": "9cd3b849f04c9a5b",
+  "webp 500": "8666e00f6c460563",
+  "jpeg 90 300": "925989a6d7eb08fb"
+ },
+ "screen-dark.png": {
+  "same": "49183d6456332a39",
+  "webp 500": "65ac9876cdbad389",
+  "jpeg 90 300": "9ed0b58f89303ab0"
+ },
+ "screen-form.png": {
+  "same": "b320861150f3a08c",
+  "webp 500": "e35d347ebd6d2494",
+  "jpeg 90 300": "0ac06ade95ed968d"
+ },
+ "screen-icons.png": {
+  "same": "94eb6906c19e28f6",
+  "webp 500": "c756ed87a43a73cc",
+  "jpeg 90 300": "6e4e0a76049b0268"
+ },
+ "screen-map.png": {
+  "same": "5e500c7641485eae",
+  "webp 500": "1ff2b8b6a4a4a2a3",
+  "jpeg 90 300": "8ca8e80d36830866"
+ },
+ "screen-photo-page.png": {
+  "same": "ecf2b05e764e964f",
+  "webp 500": "2fc938e58d3a0675",
+  "jpeg 90 300": "b6860eea2c198937"
+ },
+ "screen-settings.png": {
+  "same": "522c812fa7a162f2",
+  "webp 500": "3b9b7cc3337a33ec",
+  "jpeg 90 300": "e31dde26d527b628"
+ },
+ "screen-table.png": {
+  "same": "e49a666eac5bf368",
+  "webp 500": "4b7087f9c3bbac91",
+  "jpeg 90 300": "d2e2429d0a71b540"
+ },
+ "unseen-alpha-logo.png": {
+  "same": "c32ec0c0f5603415",
+  "webp 500": "8efaaad653e5dc37",
+  "jpeg 90 300": "f19ef73f6815bd18"
+ },
+ "unseen-alpha-shadow.png": {
+  "same": "9169ad0c893735c7",
+  "webp 500": "5b2d5131f76b9d03",
+  "jpeg 90 300": "d1bec840446f56ce"
+ },
+ "unseen-calendar.png": {
+  "same": "079caf4295d492be",
+  "webp 500": "4db439709f591aac",
+  "jpeg 90 300": "da784af410779c93"
+ },
+ "unseen-dark-chart.png": {
+  "same": "5bbc6bcc326baab9",
+  "webp 500": "734af7a104b8a359",
+  "jpeg 90 300": "115de9706808b5a0"
+ },
+ "unseen-dash.png": {
+  "same": "988e09920f95ae93",
+  "webp 500": "7d55669a9157e084",
+  "jpeg 90 300": "35145f67665f2bbf"
+ },
+ "unseen-docs.png": {
+  "same": "8d866fab0a690a44",
+  "webp 500": "9ca2a81714d23419",
+  "jpeg 90 300": "80c16e5e683e11b3"
+ },
+ "unseen-gradients.png": {
+  "same": "3047ca6817cb94de",
+  "webp 500": "063ef3ec0db5df5f",
+  "jpeg 90 300": "a559f4795e65baa4"
+ },
+ "unseen-heat.png": {
+  "same": "b5b8dd498be74a23",
+  "webp 500": "9b50e6964e6c7e49",
+  "jpeg 90 300": "a741d35c0a6fbbfe"
+ },
+ "unseen-hero.png": {
+  "same": "e9672bf76b3b37fb",
+  "webp 500": "06c2bca616f5fd50",
+  "jpeg 90 300": "3da536725d5ebe10"
+ },
+ "unseen-illus.png": {
+  "same": "35e98d435c6c59e7",
+  "webp 500": "cf3153bd0610d9fb",
+  "jpeg 90 300": "bd31280f3b5a8aa6"
+ },
+ "unseen-inbox.png": {
+  "same": "a48119ed5c4d13be",
+  "webp 500": "9a204a50df2d87bb",
+  "jpeg 90 300": "43b8f31b61f03ea6"
+ },
+ "unseen-long-page.png": {
+  "same": "35f2b1bebffe325f",
+  "webp 500": "aa96b2a357ed4c0b",
+  "jpeg 90 300": "f3e797218217246b"
+ },
+ "unseen-photo-badge.png": {
+  "same": "c7267d5cdac430d8",
+  "webp 500": "d605599f25b21f7d",
+  "jpeg 90 300": "7cfcd92092e8fc75"
+ },
+ "unseen-photo-cards.png": {
+  "same": "bd8fe920f48a77b8",
+  "webp 500": "9c1e98fff1c17e9d",
+  "jpeg 90 300": "c5ebc359cb5b5f84"
+ },
+ "unseen-photo-text.png": {
+  "same": "756557f756395316",
+  "webp 500": "878c01578792ff29",
+  "jpeg 90 300": "ef687f20e4d23036"
+ },
+ "unseen-pixel-art.png": {
+  "same": "27e57ad4a3ebaa27",
+  "webp 500": "c7764542c71d74f1",
+  "jpeg 90 300": "41b8106483d1efb4"
+ },
+ "unseen-shadows.png": {
+  "same": "5eeb0055022dc056",
+  "webp 500": "fa914e9abcf4faac",
+  "jpeg 90 300": "ac57d9bfc3e516f7"
+ },
+ "unseen-slide.png": {
+  "same": "f6e9435f9ad97e1f",
+  "webp 500": "c3e412ce0d7ef6b1",
+  "jpeg 90 300": "3d204a03f8093a96"
+ },
+ "unseen-terminal.png": {
+  "same": "a744da444ad9a2c8",
+  "webp 500": "dd9760279cc628ce",
+  "jpeg 90 300": "ecfcab24482f29bf"
+ },
+ "unseen-text-colour.png": {
+  "same": "c83f24a1710f1680",
+  "webp 500": "46d31df464849b6e",
+  "jpeg 90 300": "f73e53bd390ae68b"
+ }
+}
