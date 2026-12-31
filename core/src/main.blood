@@ -1,5 +1,202 @@
 namespace squeeze
 
+// Status codes shared with src/core/codec.ts.
+priv const OK: i32 = 0
+priv const UNSUPPORTED: i32 = 1
+priv const MALFORMED: i32 = 2
+priv const TOO_BIG: i32 = 3
+priv const BAD_HANDLE: i32 = 4
+priv const BAD_ARGUMENT: i32 = 5
+
+// Formats, numbered as in Blood's own image interface.
+priv const PNG: u32 = 1
+priv const JPEG: u32 = 2
+priv const WEBP: u32 = 4
+
+/// Blood's default of 4,096 would refuse ordinary large PNGs.
+priv const MAX_CHUNKS: u64 = 1_000_000
+priv const WHITE: u32 = 0x00ff_ffff
+
+struct Pic { img: image.Image }
+struct Out { bytes: Vec<u8> }
+
 /// Version of the exported interface. Raise it when a signature changes.
 @export("sq_abi")
 pub fn sq_abi() -> u32 { 1 }
+
+priv fn status_of(err: image.Error) -> i32 {
+    match err {
+        .Unsupported => UNSUPPORTED,
+        .Malformed => MALFORMED,
+        .PixelLimit { .. } => TOO_BIG,
+    }
+}
+
+priv fn put_status(mut out: [u8], status: i32) {
+    std.bytes.store_u32_le_slice(mut out, 0, status.to_u32())
+}
+
+/// Only PNG, JPEG and WebP reach the decoders.
+priv fn accepted(bytes: [u8]) -> bool {
+    if bytes.len() < 12 { return false }
+    (bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G')
+        || (bytes[0] == 0xff && bytes[1] == 0xd8)
+        || (std.bytes.eq(bytes[0..4], b"RIFF") && std.bytes.eq(bytes[8..12], b"WEBP"))
+}
+
+priv fn format_code(format: image.Format) -> u8 {
+    match format {
+        .Png => 1,
+        .Jpeg => 2,
+        .Webp => 4,
+        _ => 0,
+    }
+}
+
+/// Fills 16 bytes: width, height, format, channels, alpha. The size is also
+/// written when the picture is too big, so the page can say how big.
+@export("sq_inspect")
+pub fn sq_inspect(bytes: [u8], mut out: [u8]) -> i32 {
+    if out.len() < 16 { return BAD_ARGUMENT }
+    for i in 0..16u64 { out[i] = 0 }
+    if !accepted(bytes) { return UNSUPPORTED }
+    let caps = image.Caps { max_pixels: 4_294_967_295, max_chunks: MAX_CHUNKS }
+    let found: Result<image.Header, image.Error> = try { .Ok(image.inspect(bytes, caps)?) } catch { err => .Err(err) }
+    match found {
+        .Ok(header) => {
+            std.bytes.store_u32_le_slice(mut out, 0, header.w)
+            std.bytes.store_u32_le_slice(mut out, 4, header.h)
+            out[8] = format_code(header.format)
+            out[9] = header.channels
+            out[10] = if header.has_alpha { 1 } else { 0 }
+            OK
+        },
+        .Err(err) => {
+            if err is .PixelLimit { w, h } {
+                std.bytes.store_u32_le_slice(mut out, 0, w)
+                std.bytes.store_u32_le_slice(mut out, 4, h)
+            }
+            status_of(err)
+        },
+    }
+}
+
+/// Opens a picture and returns its handle, or 0 with the reason in `status`.
+@export("sq_decode")
+pub fn sq_decode(bytes: [u8], max_pixels: u32, mut status: [u8]) -> u64 {
+    if status.len() < 4 { return 0u64 }
+    if !accepted(bytes) {
+        put_status(mut status, UNSUPPORTED)
+        return 0u64
+    }
+    let caps = image.Caps { max_pixels: max_pixels.to_u64(), max_chunks: MAX_CHUNKS }
+    let img = try { image.decode(bytes, caps)? } catch {
+        err => {
+            put_status(mut status, status_of(err))
+            return 0u64
+        }
+    }
+    put_status(mut status, OK)
+    std.hot.box_new<Pic>(Pic { img: move img })
+}
+
+/// Fills 8 bytes: width, height.
+@export("sq_size")
+pub fn sq_size(pic: u64, mut out: [u8]) -> i32 {
+    if out.len() < 8 { return BAD_ARGUMENT }
+    let size = std.hot.try_with_box<Pic, (u32, u32)>(pic) { p => (p.img.w, p.img.h) }
+    let .Some(found) = size else { return BAD_HANDLE }
+    std.bytes.store_u32_le_slice(mut out, 0, found.0)
+    std.bytes.store_u32_le_slice(mut out, 4, found.1)
+    OK
+}
+
+priv fn resize_pic(mut p: Pic, w: u32, h: u32) -> i32 {
+    let small = try { image.resize_with_cap(p.img, w, h, image.MAX_RASTER_PIXELS)? } catch {
+        err => return status_of(err)
+    }
+    p.img = move small
+    OK
+}
+
+@export("sq_resize")
+pub fn sq_resize(pic: u64, w: u32, h: u32) -> i32 {
+    if w == 0 || h == 0 { return BAD_ARGUMENT }
+    std.hot.try_with_box_mut<Pic, i32>(pic) { mut p => resize_pic(mut p, w, h) } ?? BAD_HANDLE
+}
+
+priv fn turn_pic(mut p: Pic, orientation: u32) -> i32 {
+    let .Some(upright) = squeeze.turn.turn(p.img, orientation) else { return BAD_ARGUMENT }
+    p.img = move upright
+    OK
+}
+
+/// Turns the picture upright, given its EXIF orientation (1 to 8).
+@export("sq_turn")
+pub fn sq_turn(pic: u64, orientation: u32) -> i32 {
+    if orientation == 1 {
+        return std.hot.try_with_box<Pic, i32>(pic) { _ => OK } ?? BAD_HANDLE
+    }
+    std.hot.try_with_box_mut<Pic, i32>(pic) { mut p => turn_pic(mut p, orientation) } ?? BAD_HANDLE
+}
+
+priv fn encode_jpeg(img: view image.Image, quality: u32) -> Vec<u8> fails { image.Error } {
+    let flat = image.flatten_rgba(img, WHITE)?
+    if quality < 90 { image.jpeg_encode_420(flat, quality)? } else { image.jpeg_encode(flat, quality)? }
+}
+
+priv fn encode_any(img: view image.Image, format: u32, quality: u32) -> Result<Vec<u8>, i32> {
+    try {
+        if format == PNG { return .Ok(image.png_encode(img)?) }
+        if format == WEBP { return .Ok(image.webp_encode(img)?) }
+        if format == JPEG { return .Ok(encode_jpeg(img, quality)?) }
+        .Err(BAD_ARGUMENT)
+    } catch { err => .Err(status_of(err)) }
+}
+
+/// Saves the picture and returns the result's handle, or 0. Fills 8 bytes:
+/// status, method (0 lossless, 1 exact palette, 2 reduced palette, 3 JPEG),
+/// looks like a photo, colours minus 1.
+@export("sq_encode")
+pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
+    if info.len() < 8 { return 0u64 }
+    for i in 0..8u64 { info[i] = 0 }
+    if quality == 0 || quality > 100 {
+        put_status(mut info, BAD_ARGUMENT)
+        return 0u64
+    }
+    let made = std.hot.try_with_box<Pic, Result<Vec<u8>, i32>>(pic) { p => encode_any(p.img, format, quality) }
+    match move made {
+        .None => { put_status(mut info, BAD_HANDLE); 0u64 },
+        .Some(.Err(status)) => { put_status(mut info, status); 0u64 },
+        .Some(.Ok(bytes)) => {
+            if format == JPEG { info[4] = 3 }
+            std.hot.box_new<Out>(Out { bytes: move bytes })
+        },
+    }
+}
+
+@export("sq_out_len")
+pub fn sq_out_len(out: u64) -> u32 {
+    std.hot.try_with_box<Out, u32>(out) { o => o.bytes.len().to_u32() } ?? 0
+}
+
+priv fn copy_out(o: Out, mut dst: [u8]) -> i32 {
+    if dst.len() < o.bytes.len() { return BAD_ARGUMENT }
+    let _ = std.slice.copy_bytes(mut dst, o.bytes)
+    OK
+}
+
+@export("sq_out_read")
+pub fn sq_out_read(out: u64, mut dst: [u8]) -> i32 {
+    let .Some(o) = std.hot.try_box_take<Out>(out) else { return BAD_HANDLE }
+    let status = copy_out(o, mut dst)
+    std.hot.box_put<Out>(out, move o)
+    status
+}
+
+@export("sq_free_pic")
+pub fn sq_free_pic(pic: u64) -> u32 { if std.hot.try_box_drop<Pic>(pic) { 1 } else { 0 } }
+
+@export("sq_free_out")
+pub fn sq_free_out(out: u64) -> u32 { if std.hot.try_box_drop<Out>(out) { 1 } else { 0 } }
