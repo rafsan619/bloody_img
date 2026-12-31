@@ -17,14 +17,103 @@ const MAX_PROFILE_BYTES = 16 * 1024 * 1024;
 const damaged = () => new RangeError('damaged picture');
 
 /** Items up to the first damaged one, for readers that can work with part of a file. */
-function readable<T>(items: Iterable<T>): T[] {
-  const out: T[] = [];
+function* readable<T>(items: Iterable<T>): Generator<T> {
   try {
-    for (const item of items) out.push(item);
+    yield* items;
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
   }
-  return out;
+}
+
+/**
+ * The new file, written as the old one is read. A crafted file can hold millions
+ * of tiny blocks, so none of them are collected, and neighbours are copied together.
+ */
+class Output {
+  private readonly source: Uint8Array;
+  private readonly buffer: Uint8Array;
+  private readonly view: DataView;
+  private from = 0;
+  private to = 0;
+  private written = 0;
+
+  /** Including what is still waiting to be copied. */
+  get length(): number {
+    return this.written + this.to - this.from;
+  }
+
+  constructor(source: Uint8Array, extra = 128) {
+    this.source = source;
+    this.buffer = new Uint8Array(source.length + extra);
+    this.view = new DataView(this.buffer.buffer);
+  }
+
+  /** Copies a range of the old file. */
+  keep(from: number, to: number): void {
+    if (from !== this.to) {
+      this.flush();
+      this.from = from;
+    }
+    this.to = to;
+  }
+
+  add(bytes: Uint8Array): void {
+    this.flush();
+    this.buffer.set(bytes, this.written);
+    this.written += bytes.length;
+  }
+
+  private flush(): void {
+    if (this.to === this.from) return;
+    this.buffer.set(this.source.subarray(this.from, this.to), this.written);
+    this.written += this.to - this.from;
+    this.from = this.to;
+  }
+
+  /** Writes a length field once the length is known. */
+  patch(at: number, value: number): void {
+    this.flush();
+    this.view.setUint32(at, value, true);
+  }
+
+  bytes(): Uint8Array {
+    this.flush();
+    return this.buffer.slice(0, this.written);
+  }
+}
+
+/**
+ * A piece of the file: where it is, and where its data is. A view of the data is
+ * only made when something reads it, which matters with millions of pieces.
+ */
+class Block<T> {
+  readonly type: T;
+  readonly start: number;
+  readonly end: number;
+  private readonly source: Uint8Array;
+  private readonly from: number;
+  private readonly to: number;
+
+  constructor(type: T, source: Uint8Array, start: number, end: number, from: number, to: number) {
+    this.type = type;
+    this.source = source;
+    this.start = start;
+    this.end = end;
+    this.from = from;
+    this.to = to;
+  }
+
+  get length(): number {
+    return this.to - this.from;
+  }
+
+  get data(): Uint8Array {
+    return this.source.subarray(this.from, this.to);
+  }
+
+  get raw(): Uint8Array {
+    return this.source.subarray(this.start, this.end);
+  }
 }
 
 // EXIF. Only the orientation is ever read, and only it is ever written.
@@ -41,8 +130,12 @@ function orientationOf(exif: Uint8Array): number {
   for (let i = 0, at = directory + 2; i < count && at + 12 <= t.length; i++, at += 12) {
     if (u16(at) !== 0x0112) continue;
     const type = u16(at + 2);
-    if ((type !== 3 && type !== 4) || u32(at + 4) !== 1) return 1;
-    const value = type === 3 ? u16(at + 8) : u32(at + 8);
+    const bytes = u32(at + 4) * (type === 3 ? 2 : 4);
+    if ((type !== 3 && type !== 4) || bytes === 0) return 1;
+    // Up to four bytes of values sit in the entry itself; more are elsewhere. The first one counts.
+    const where = bytes <= 4 ? at + 8 : u32(at + 8);
+    if (where + (type === 3 ? 2 : 4) > t.length) return 1;
+    const value = type === 3 ? u16(where) : u32(where);
     return value >= 1 && value <= 8 ? value : 1;
   }
   return 1;
@@ -56,8 +149,8 @@ const turned = (o: number | undefined): o is number => o !== undefined && Number
 
 // JPEG
 
-/** A marker with its data. A scan's item also holds the compressed data that follows it. */
-type Segment = { marker: number; start: number; end: number; data: Uint8Array };
+/** A marker with its data. A scan also covers the compressed data that follows it. */
+type Segment = Block<number>;
 
 function* jpegSegments(b: Uint8Array): Generator<Segment> {
   if (b[0] !== 0xff || b[1] !== 0xd8) throw damaged();
@@ -71,7 +164,7 @@ function* jpegSegments(b: Uint8Array): Generator<Segment> {
     } else if (marker === 0x00) {
       at += 2;
     } else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
-      yield { marker, start: at, end: at + 2, data: b.subarray(at + 2, at + 2) };
+      yield new Block(marker, b, at, at + 2, at + 2, at + 2);
       if (marker === 0xd9) return;
       at += 2;
     } else {
@@ -80,7 +173,7 @@ function* jpegSegments(b: Uint8Array): Generator<Segment> {
       if (length < 2 || length > b.length - at - 2) throw damaged();
       let end = at + 2 + length;
       if (marker === 0xda) end = scanEnd(b, end);
-      yield { marker, start: at, end, data: b.subarray(at + 4, at + 2 + length) };
+      yield new Block(marker, b, at, end, at + 4, at + 2 + length);
       at = end;
     }
   }
@@ -101,33 +194,88 @@ function segment(marker: number, ...data: Uint8Array[]): Uint8Array {
   return join([Uint8Array.of(0xff, marker, length >> 8, length & 255), body]);
 }
 
-const isExif = (s: Segment) => s.marker === 0xe1 && startsWith(s.data, 'Exif\0\0');
-const isProfile = (s: Segment) => s.marker === 0xe2 && s.data.length >= 14 && startsWith(s.data, 'ICC_PROFILE\0');
+const isExif = (s: Segment) => s.type === 0xe1 && startsWith(s.data, 'Exif\0\0');
+const isProfile = (s: Segment) => s.type === 0xe2 && s.length >= 14 && startsWith(s.data, 'ICC_PROFILE\0');
 const exifSegment = (o: number) => segment(0xe1, ascii('Exif\0\0'), orientationTiff(o));
 
+/** What the decoders read: the first EXIF block and the profile parts, all before the first scan. */
+function jpegHeader(b: Uint8Array): { orientation: number; icc: Uint8Array | null } {
+  let orientation: number | null = null;
+  const profile = new ProfileParts();
+  for (const s of readable(jpegSegments(b))) {
+    if (s.type === 0xda) break;
+    if (isExif(s)) orientation ??= orientationOf(s.data);
+    else if (isProfile(s)) profile.add(s.data);
+  }
+  return { orientation: orientation ?? 1, icc: cleanProfile(profile.joined()) };
+}
+
+/** Frames, tables, restart markers, scans and the end. DE and DF belong to hierarchical files only. */
+const isStructure = (m: number) => (m >= 0xc0 && m <= 0xcf && m !== 0xc8) || (m >= 0xd0 && m <= 0xd7) || (m >= 0xd9 && m <= 0xdb);
+
+/** After the first scan: more scans, restarts and the end, and tables only if a scan follows. */
+const keptLater = (m: number, beforeLastScan: boolean) =>
+  m === 0xda || (m >= 0xd0 && m <= 0xd9) || (beforeLastScan && (m === 0xc4 || m === 0xcc || m === 0xdb));
+
 function stripJpeg(b: Uint8Array): Uint8Array {
-  const parts: Uint8Array[] = [b.subarray(0, 2)];
-  let orientation = 1;
-  let exifAt = 1;
+  const header = jpegHeader(b);
+  const out = new Output(b);
+  out.keep(0, 2);
+  let exif = header.orientation === 1 ? null : exifSegment(header.orientation);
+  let { icc } = header;
+  let jfif = false, adobe = false, scans = 0, previous = 0;
+  // A table after the last scan is for nothing, so it could hold anything.
+  let lastScan = 0;
   for (const s of jpegSegments(b)) {
-    const m = s.marker;
-    if (isExif(s) && orientation === 1) orientation = orientationOf(s.data);
+    if (s.type === 0xda) lastScan = s.start;
+    else if (s.type === 0xd8 && lastScan) break;
+  }
+  // The orientation goes before the first thing written, except a JFIF header.
+  const placeExif = () => {
+    if (exif) out.add(exif);
+    exif = null;
+  };
+
+  for (const s of jpegSegments(b)) {
+    const m = s.type;
+    const afterFirstScan = scans === 1 && previous === 0xda;
+    previous = m;
+    // A second picture starting where the end marker should be.
+    if (m === 0xd8 && scans) break;
+
     if (m === 0xe0) {
       // The JFIF header, without its thumbnail. Other APP0 blocks hold thumbnails too.
-      if (s.data.length >= 14 && startsWith(s.data, 'JFIF\0')) {
-        parts.push(segment(m, s.data.subarray(0, 12), Uint8Array.of(0, 0)));
-        if (parts.length === 2) exifAt = 2;
+      if (!jfif && !scans && s.length >= 14 && startsWith(s.data, 'JFIF\0')) {
+        jfif = true;
+        out.add(segment(m, s.data.subarray(0, 12), Uint8Array.of(0, 0)));
       }
     } else if (m === 0xee) {
       // Adobe's colour transform flag, which decoders need.
-      if (s.data.length >= 12 && startsWith(s.data, 'Adobe')) parts.push(segment(m, s.data.subarray(0, 12)));
-    } else if (isProfile(s) || (m >= 0xc0 && m <= 0xdf && m !== 0xc8 && m !== 0xd8)) {
-      // Frames, tables, scans and the end marker. The other APPn blocks and comments are left out.
-      parts.push(b.subarray(s.start, s.end));
+      if (!adobe && !scans && s.length >= 12 && startsWith(s.data, 'Adobe')) {
+        adobe = true;
+        placeExif();
+        out.add(segment(m, s.data.subarray(0, 12)));
+      }
+    } else if (m === 0xe2) {
+      // The profile is written again from its joined parts, where the first part was.
+      if (icc && !scans && isProfile(s)) {
+        placeExif();
+        for (const part of profileSegments(icc)) out.add(part);
+        icc = null;
+      }
+    } else if (
+      (isStructure(m) && (!scans || keptLater(m, s.start < lastScan))) ||
+      (m === 0xdd && s.length === 2 && (!scans || s.start < lastScan)) || // restart interval
+      (m === 0xdc && s.length === 2 && afterFirstScan) // number of lines, given late
+    ) {
+      placeExif();
+      out.keep(s.start, s.end);
+      if (m === 0xda) scans++;
     }
+    // Everything else is left out: the other APPn blocks, comments and reserved markers.
   }
-  if (orientation !== 1) parts.splice(exifAt, 0, exifSegment(orientation));
-  return join(parts);
+  placeExif();
+  return out.bytes();
 }
 
 function profileSegments(icc: Uint8Array): Uint8Array[] {
@@ -144,53 +292,112 @@ function addJpeg(b: Uint8Array, meta: NewMeta): Uint8Array {
   const orientation = turned(meta.orientation) ? meta.orientation : null;
   if (!icc && !orientation) return new Uint8Array(b);
 
-  const segments = [...jpegSegments(b)];
-  const first = segments[0];
-  const insertAt = first?.marker === 0xe0 && first.start === 2 ? first.end : 2;
-  const parts = [b.subarray(0, insertAt)];
-  if (orientation) parts.push(exifSegment(orientation));
-  if (icc) parts.push(...profileSegments(icc));
-  let from = insertAt;
-  for (const s of segments) {
+  const added = [...(orientation ? [exifSegment(orientation)] : []), ...(icc ? profileSegments(icc) : [])];
+  const first: Segment | undefined = jpegSegments(b).next().value;
+  let from = first?.type === 0xe0 && first.start === 2 ? first.end : 2;
+  const out = new Output(b, added.reduce((sum, part) => sum + part.length, 0));
+  out.keep(0, from);
+  for (const part of added) out.add(part);
+  for (const s of jpegSegments(b)) {
     if ((orientation && isExif(s)) || (icc && isProfile(s))) {
-      parts.push(b.subarray(from, s.start));
+      out.keep(from, s.start);
       from = s.end;
     }
   }
-  parts.push(b.subarray(from));
-  return join(parts);
+  out.keep(from, b.length);
+  return out.bytes();
 }
 
-function joinProfile(parts: Uint8Array[]): Uint8Array | null {
-  const count = parts.length;
-  const ordered: Uint8Array[] = [];
-  for (const p of parts) {
-    const n = p[12]!;
-    if (p[13] !== count || n < 1 || n > count || ordered[n - 1]) return null;
-    ordered[n - 1] = p.subarray(14);
+/**
+ * The parts of a split profile, in any order. A part repeated byte for byte is
+ * ignored, since some programs write the whole profile twice. It holds at most
+ * 255 parts, however many the file has.
+ */
+class ProfileParts {
+  private readonly ordered: Uint8Array[] = [];
+  private total = 0;
+  private found = 0;
+  private broken = false;
+
+  add(part: Uint8Array): void {
+    const n = part[12]!;
+    const of = part[13]!;
+    this.total ||= of;
+    if (of !== this.total || n < 1 || n > of) {
+      this.broken = true;
+      return;
+    }
+    const data = part.subarray(14);
+    const before = this.ordered[n - 1];
+    if (!before) {
+      this.ordered[n - 1] = data;
+      this.found++;
+    } else if (before.length !== data.length || !before.every((byte, i) => byte === data[i])) {
+      this.broken = true;
+    }
   }
-  return count ? join(ordered) : null;
+
+  /** Null unless every part is there and none disagree. */
+  joined(): Uint8Array | null {
+    return !this.broken && this.total && this.found === this.total ? join(this.ordered) : null;
+  }
+}
+
+/**
+ * A colour profile cut to the length it states, or null for something that is not one.
+ * It has a 128-byte header marked "acsp", then a table of the tags inside it.
+ */
+function cleanProfile(icc: Uint8Array | null): Uint8Array | null {
+  if (!icc || icc.length < 132 || !startsWith(icc, 'acsp', 36)) return null;
+  const length = u32be(icc, 0);
+  if (length < 132 || length > icc.length) return null;
+  const table = 132 + 12 * u32be(icc, 128);
+  if (table > length) return null;
+  for (let at = 132; at < table; at += 12) {
+    const start = u32be(icc, at + 4);
+    if (start < table || u32be(icc, at + 8) > length - start) return null;
+  }
+  return icc.subarray(0, length);
 }
 
 // PNG
 
-type Chunk = { type: string; data: Uint8Array; raw: Uint8Array };
+type Chunk = Block<string>;
 
 const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
 /** Chunks that affect how the picture looks or moves. Everything else is left out. */
 const PNG_KEEP = new Set([
   'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'mDCV', 'cLLI',
-  'bKGD', 'hIST', 'pHYs', 'sPLT', 'acTL', 'fcTL', 'fdAT',
+  'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT',
 ]);
 const PNG_COLOUR = new Set(['sRGB', 'gAMA', 'cHRM', 'cICP']);
+/** These may appear many times. Only the first of any other chunk is read. */
+const PNG_REPEATS = new Set(['IDAT', 'fcTL', 'fdAT']);
+const PNG_LENGTHS: Record<string, number> = {
+  IHDR: 13, sRGB: 1, gAMA: 4, cHRM: 32, cICP: 4, pHYs: 9, mDCV: 24, cLLI: 8, acTL: 8, fcTL: 26,
+};
+
+/** What the rules for the later chunks depend on. */
+type Header = { depth: number; colourType: number; colours: number; animated: boolean };
+
+/** True if the chunk has exactly the shape the PNG standard gives it, so nothing can ride along. */
+function wellFormed({ type, length: n }: Chunk, h: Header): boolean {
+  // By colour type: 0 grey, 2 full colour, 3 palette, 4 grey with alpha, 6 full colour with alpha.
+  if (type === 'sBIT') return n === [1, 0, 3, 3, 2, 0, 4][h.colourType];
+  if (type === 'bKGD') return n === [2, 0, 6, 1, 2, 0, 6][h.colourType];
+  if (type === 'tRNS') return h.colourType === 3 ? n >= 1 && n <= h.colours : n === [2, 0, 6][h.colourType];
+  if (type === 'fdAT') return h.animated && n >= 4;
+  if (type === 'fcTL' && !h.animated) return false;
+  return PNG_LENGTHS[type] === undefined || n === PNG_LENGTHS[type];
+}
 
 function* chunksFrom(b: Uint8Array, at: number): Generator<Chunk> {
   while (at < b.length) {
     if (b.length - at < 12) throw damaged();
     const length = u32be(b, at);
     if (length > b.length - at - 12) throw damaged();
-    const type = String.fromCharCode(...b.subarray(at + 4, at + 8));
-    yield { type, data: b.subarray(at + 8, at + 8 + length), raw: b.subarray(at, at + 12 + length) };
+    const type = String.fromCharCode(b[at + 4]!, b[at + 5]!, b[at + 6]!, b[at + 7]!);
+    yield new Block(type, b, at, at + 12 + length, at + 8, at + 8 + length);
     if (type === 'IEND') return;
     at += 12 + length;
   }
@@ -199,6 +406,30 @@ function* chunksFrom(b: Uint8Array, at: number): Generator<Chunk> {
 function pngChunks(b: Uint8Array): Generator<Chunk> {
   if (!startsWith(b, PNG_SIGNATURE)) throw damaged();
   return chunksFrom(b, 8);
+}
+
+/** The chunks worth reading: well formed, and only the first of those that must not repeat. */
+function* sound(chunks: Iterable<Chunk>): Generator<Chunk> {
+  const header: Header = { depth: 8, colourType: 6, colours: 0, animated: false };
+  const seen = new Set<string>();
+  for (const c of chunks) {
+    if (!PNG_KEEP.has(c.type) || seen.has(c.type) || !wellFormed(c, header)) continue;
+    if (!PNG_REPEATS.has(c.type)) seen.add(c.type);
+    if (c.type === 'IHDR') {
+      header.depth = c.data[8]!;
+      header.colourType = c.data[9]!;
+    } else if (c.type === 'PLTE') {
+      // Only a palette picture needs one. In full colour it is a mere suggestion.
+      if (header.colourType !== 3) continue;
+      header.colours = c.length / 3;
+      if (!Number.isInteger(header.colours) || header.colours < 1 || header.colours > Math.min(256, 2 ** header.depth)) {
+        throw damaged();
+      }
+    } else if (c.type === 'acTL') {
+      header.animated = true;
+    }
+    yield c;
+  }
 }
 
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
@@ -211,25 +442,50 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Writes new chunks straight after IHDR, where colour chunks have to be. */
-function rebuildPng(b: Uint8Array, chunks: Chunk[], extra: Uint8Array[], drop: (type: string) => boolean): Uint8Array {
-  const parts = [b.subarray(0, 8)];
+/** The compressed profile inside an iCCP chunk: a name of up to 79 bytes, a zero, method 0, then the data. */
+function profileData(data: Uint8Array): Uint8Array | null {
+  const nameEnd = data.subarray(0, 80).indexOf(0);
+  if (nameEnd < 0 || data[nameEnd + 1] !== 0) return null;
+  const z = data.subarray(nameEnd + 2);
+  // The two bytes every zlib stream starts with.
+  return z.length > 2 && (z[0]! & 15) === 8 && u16be(z, 0) % 31 === 0 ? z : null;
+}
+
+/** Writes the chunks that pass, with new ones straight after IHDR, where colour chunks have to be. */
+function rebuildPng(b: Uint8Array, extra: Uint8Array[], chunks: Iterable<Chunk>, write: (out: Output, c: Chunk) => void): Uint8Array {
+  const out = new Output(b, extra.reduce((sum, c) => sum + c.length, 128));
+  out.keep(0, 8);
+  let first = true;
   for (const c of chunks) {
-    if (!drop(c.type)) parts.push(c.raw);
-    if (c.type === 'IHDR') parts.push(...extra.splice(0));
+    if (first && (c.type !== 'IHDR' || c.length !== 13)) throw damaged();
+    write(out, c);
+    if (first) for (const e of extra) out.add(e);
+    first = false;
   }
-  if (extra.length) throw damaged();
-  return join(parts);
+  if (first) throw damaged();
+  return out.bytes();
 }
 
 function stripPng(b: Uint8Array): Uint8Array {
-  const chunks = [...pngChunks(b)];
   let orientation = 1;
-  for (const c of chunks) if (c.type === 'eXIf' && orientation === 1) orientation = orientationOf(c.data);
+  // Read to the end, so that a damaged file is refused here.
+  let exifSeen = false;
+  for (const c of pngChunks(b)) {
+    if (c.type === 'eXIf' && !exifSeen) {
+      exifSeen = true;
+      orientation = orientationOf(c.data);
+    }
+  }
   const extra = orientation === 1 ? [] : [pngChunk('eXIf', orientationTiff(orientation))];
-  // IEND has no data, so anything in it is something else.
-  const emptied = chunks.map((c) => (c.type === 'IEND' && c.data.length ? { ...c, raw: pngChunk('IEND', new Uint8Array()) } : c));
-  return rebuildPng(b, emptied, extra, (type) => !PNG_KEEP.has(type));
+  return rebuildPng(b, extra, sound(pngChunks(b)), (out, c) => {
+    // IEND has no data, so anything in it is something else.
+    if (c.type === 'IEND' && c.length) out.add(pngChunk('IEND', new Uint8Array()));
+    else if (c.type === 'iCCP') {
+      const z = profileData(c.data);
+      if (z && startsWith(c.data, 'icc\0')) out.keep(c.start, c.end);
+      else if (z) out.add(pngChunk('iCCP', join([ascii('icc\0\0'), z])));
+    } else out.keep(c.start, c.end);
+  });
 }
 
 async function compress(bytes: Uint8Array): Promise<Uint8Array> {
@@ -261,68 +517,65 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
 async function addPng(b: Uint8Array, meta: NewMeta): Promise<Uint8Array> {
   const icc = meta.icc?.length ? meta.icc : null;
   const orientation = turned(meta.orientation) ? meta.orientation : null;
-  // A profile and an sRGB chunk must not both be present.
-  const colour = readable(chunksFrom(meta.pngColour ?? new Uint8Array(), 0)).filter(
-    (c) => PNG_COLOUR.has(c.type) && !(icc && c.type === 'sRGB'),
-  );
-  if (!icc && !orientation && !colour.length) return new Uint8Array(b);
+  const extra: Uint8Array[] = [];
+  const written = new Set<string>();
+  for (const c of readable(chunksFrom(meta.pngColour ?? new Uint8Array(), 0))) {
+    // A profile and an sRGB chunk must not both be present.
+    if (!PNG_COLOUR.has(c.type) || written.has(c.type) || c.length !== PNG_LENGTHS[c.type] || (icc && c.type === 'sRGB')) {
+      continue;
+    }
+    written.add(c.type);
+    extra.push(c.raw);
+  }
+  const colour = extra.length > 0;
+  if (!icc && !orientation && !colour) return new Uint8Array(b);
 
-  const extra = colour.map((c) => c.raw);
   if (icc) extra.push(pngChunk('iCCP', join([ascii('icc\0\0'), await compress(icc)])));
   if (orientation) extra.push(pngChunk('eXIf', orientationTiff(orientation)));
-  return rebuildPng(b, [...pngChunks(b)], extra, (type) =>
-    (icc !== null && (type === 'iCCP' || type === 'sRGB')) ||
-    (colour.length > 0 && PNG_COLOUR.has(type)) ||
-    (orientation !== null && type === 'eXIf'),
-  );
+  return rebuildPng(b, extra, pngChunks(b), (out, c) => {
+    const replaced =
+      (icc !== null && (c.type === 'iCCP' || c.type === 'sRGB')) ||
+      (colour && PNG_COLOUR.has(c.type)) ||
+      (orientation !== null && c.type === 'eXIf');
+    if (!replaced) out.keep(c.start, c.end);
+  });
 }
 
 async function pngProfile(data: Uint8Array): Promise<Uint8Array | null> {
-  // A name of up to 79 bytes, a zero, the compression method (0), then the data.
-  const nameEnd = data.subarray(0, 80).indexOf(0);
-  if (nameEnd < 0 || data[nameEnd + 1] !== 0) return null;
-  return inflate(data.subarray(nameEnd + 2));
+  const z = profileData(data);
+  return z && inflate(z);
 }
 
 // WebP
 
-type Part = { type: string; data: Uint8Array };
+type Part = Block<string>;
 
 const ANIMATION = 0x02, EXIF = 0x08, ALPHA = 0x10, ICC = 0x20;
-const WEBP_KEEP = new Set(['VP8X', 'ICCP', 'ANIM', 'ANMF', 'ALPH', 'VP8 ', 'VP8L']);
-const FRAME_KEEP = new Set(['ALPH', 'VP8 ', 'VP8L']);
 
 function* riffParts(b: Uint8Array, at: number, end: number): Generator<Part> {
   while (at < end) {
     if (end - at < 8) throw damaged();
     const length = u32le(b, at + 4);
     if (length > end - at - 8) throw damaged();
-    const type = String.fromCharCode(...b.subarray(at, at + 4));
-    yield { type, data: b.subarray(at + 8, at + 8 + length) };
+    const type = String.fromCharCode(b[at]!, b[at + 1]!, b[at + 2]!, b[at + 3]!);
+    yield new Block(type, b, at, at + 8 + length, at + 8, at + 8 + length);
     at += 8 + length + (length & 1);
   }
 }
 
 /** The chunks inside the stated RIFF length. Anything after it is never looked at. */
-function webpParts(b: Uint8Array): Generator<Part> {
+function* webpParts(b: Uint8Array): Generator<Part> {
   if (!startsWith(b, 'RIFF') || !startsWith(b, 'WEBP', 8) || u32le(b, 4) < 4) throw damaged();
-  return riffParts(b, 12, Math.min(8 + u32le(b, 4), b.length));
+  yield* riffParts(b, 12, Math.min(8 + u32le(b, 4), b.length));
 }
 
-function riffChunk({ type, data }: Part): Uint8Array {
-  const out = new Uint8Array(8 + data.length + (data.length & 1));
-  out.set(ascii(type));
-  new DataView(out.buffer).setUint32(4, data.length, true);
-  out.set(data, 8);
-  return out;
-}
-
-function webpFile(parts: Part[]): Uint8Array {
-  const body = join([ascii('WEBP'), ...parts.map(riffChunk)]);
+function writeChunk(out: Output, type: string, data: Uint8Array): void {
   const head = new Uint8Array(8);
-  head.set(ascii('RIFF'));
-  new DataView(head.buffer).setUint32(4, body.length, true);
-  return join([head, body]);
+  head.set(ascii(type));
+  new DataView(head.buffer).setUint32(4, data.length, true);
+  out.add(head);
+  out.add(data);
+  if (data.length & 1) out.add(Uint8Array.of(0));
 }
 
 /** Size and alpha flag from the start of a VP8 or VP8L chunk. */
@@ -337,113 +590,164 @@ function imageHeader(type: string, d: Uint8Array): (Size & { alpha: boolean }) |
   return null;
 }
 
-/** The VP8X data of a simple file, which has none of its own. */
-function newHeader(parts: Part[]): Uint8Array {
-  for (const p of parts) {
-    const image = imageHeader(p.type, p.data);
-    if (!image || !image.width || !image.height) continue;
-    const out = new Uint8Array(10);
-    if (image.alpha || parts.some((q) => q.type === 'ALPH')) out[0] = ALPHA;
-    const view = new DataView(out.buffer);
+/** What has to be known before the first chunk can be written. */
+function webpHeader(b: Uint8Array) {
+  let vp8x: Uint8Array | null = null;
+  let exif: Uint8Array | null = null;
+  let icc: Uint8Array | null = null;
+  let image: (Size & { alpha: boolean }) | null = null;
+  let alphaChunk = false;
+  // Reads every chunk, so that a damaged file is refused here.
+  for (const p of webpParts(b)) {
+    if (p.type === 'VP8X') vp8x ??= p.data;
+    else if (p.type === 'EXIF') exif ??= p.data;
+    else if (p.type === 'ICCP') icc ??= p.data;
+    else if (p.type === 'ALPH') alphaChunk = true;
+    else if (!image && (p.type === 'VP8 ' || p.type === 'VP8L')) image = imageHeader(p.type, p.data);
+  }
+  if (vp8x && vp8x.length < 10) throw damaged();
+  return { vp8x, exif, icc, image, alphaChunk };
+}
+
+/** Starts a WebP file, with a VP8X chunk if there was one or one is now needed. */
+function startWebp(
+  out: Output,
+  { vp8x, image, alphaChunk }: ReturnType<typeof webpHeader>,
+  profile: boolean,
+  exif: boolean,
+): void {
+  out.add(ascii('RIFF\0\0\0\0WEBP'));
+  if (!vp8x && !profile && !exif) return;
+  const data = new Uint8Array(10);
+  if (vp8x) {
+    data.set(vp8x.subarray(4, 10), 4);
+    data[0] = vp8x[0]! & (ALPHA | ANIMATION);
+  } else {
+    if (!image || !image.width || !image.height) throw damaged();
+    if (image.alpha || alphaChunk) data[0] = ALPHA;
+    const view = new DataView(data.buffer);
     // Two 24-bit numbers, each one less than the size. The sizes are 14 bits.
     view.setUint16(4, image.width - 1, true);
     view.setUint16(7, image.height - 1, true);
-    return out;
   }
-  throw damaged();
+  data[0] = data[0]! | (profile ? ICC : 0) | (exif ? EXIF : 0);
+  writeChunk(out, 'VP8X', data);
 }
 
-/** Puts the header first with flags that match the chunks, and EXIF last. */
-function arrange(parts: Part[], orientation: number | null, icc: Uint8Array | null): Part[] {
-  const old = parts.find((p) => p.type === 'VP8X');
-  if (old && old.data.length < 10) throw damaged();
-  const rest = parts.filter((p) => p.type !== 'VP8X');
-  if (icc) rest.unshift({ type: 'ICCP', data: icc });
-  if (orientation) rest.push({ type: 'EXIF', data: orientationTiff(orientation) });
-  const hasProfile = rest.some((p) => p.type === 'ICCP');
-  if (!old && !hasProfile && !orientation) return rest;
-
-  const header = old ? new Uint8Array(old.data.subarray(0, 10)) : newHeader(rest);
-  header[0] = (header[0]! & (ALPHA | ANIMATION)) | (hasProfile ? ICC : 0) | (rest.some((p) => p.type === 'EXIF') ? EXIF : 0);
-  header.fill(0, 1, 4);
-  return [{ type: 'VP8X', data: header }, ...rest];
+function finishWebp(out: Output): Uint8Array {
+  out.patch(4, out.length - 8);
+  return out.bytes();
 }
+
+/** Keeps one picture and, before a lossy one, its alpha chunk. */
+function onePicture(out: Output, extended: boolean) {
+  let alpha: Uint8Array | null = null;
+  let done = false;
+  return (p: Part) => {
+    if (done) return;
+    if (p.type === 'ALPH' && extended) alpha ??= p.data;
+    if (p.type !== 'VP8 ' && p.type !== 'VP8L') return;
+    if (alpha && p.type === 'VP8 ') writeChunk(out, 'ALPH', alpha);
+    writeChunk(out, p.type, p.data);
+    done = true;
+  };
+}
+
+const FRAME_HEAD = ascii('ANMF\0\0\0\0');
 
 /** A frame is a 16-byte header followed by chunks of its own, which can hide things too. */
-function stripFrame(data: Uint8Array): Uint8Array {
+function writeFrame(out: Output, data: Uint8Array): void {
   if (data.length < 16) throw damaged();
-  const inside = [...riffParts(data, 16, data.length)].filter((p) => FRAME_KEEP.has(p.type));
-  return join([data.subarray(0, 16), ...inside.map(riffChunk)]);
+  const start = out.length;
+  out.add(FRAME_HEAD);
+  out.add(data.subarray(0, 16));
+  const picture = onePicture(out, true);
+  for (const p of riffParts(data, 16, data.length)) picture(p);
+  out.patch(start + 4, out.length - start - 8);
 }
 
 function stripWebp(b: Uint8Array): Uint8Array {
-  let orientation = 1;
-  const kept: Part[] = [];
+  const header = webpHeader(b);
+  const orientation = header.exif ? orientationOf(header.exif) : 1;
+  const icc = cleanProfile(header.icc);
+  const animated = header.vp8x !== null && (header.vp8x[0]! & ANIMATION) !== 0;
+
+  const out = new Output(b);
+  startWebp(out, header, icc !== null, orientation !== 1);
+  if (icc) writeChunk(out, 'ICCP', icc);
+  const picture = onePicture(out, header.vp8x !== null);
+  let settings = false;
   for (const p of webpParts(b)) {
-    if (p.type === 'EXIF' && orientation === 1) orientation = orientationOf(p.data);
-    if (!WEBP_KEEP.has(p.type)) continue;
-    const data = p.type === 'ANMF' ? stripFrame(p.data) : p.type === 'ANIM' ? p.data.subarray(0, 6) : p.data;
-    kept.push({ type: p.type, data });
+    if (!animated) picture(p);
+    else if (p.type === 'ANMF') writeFrame(out, p.data);
+    else if (p.type === 'ANIM' && !settings) {
+      writeChunk(out, 'ANIM', p.data.subarray(0, 6));
+      settings = true;
+    }
   }
-  return webpFile(arrange(kept, orientation === 1 ? null : orientation, null));
+  if (orientation !== 1) writeChunk(out, 'EXIF', orientationTiff(orientation));
+  return finishWebp(out);
 }
 
 function addWebp(b: Uint8Array, meta: NewMeta): Uint8Array {
   const icc = meta.icc?.length ? meta.icc : null;
   const orientation = turned(meta.orientation) ? meta.orientation : null;
   if (!icc && !orientation) return new Uint8Array(b);
-  const parts = [...webpParts(b)].filter((p) => !(icc && p.type === 'ICCP') && !(orientation && p.type === 'EXIF'));
-  return webpFile(arrange(parts, orientation, icc));
+
+  const header = webpHeader(b);
+  const replaced = (type: string) => type === 'VP8X' || (icc !== null && type === 'ICCP') || (orientation !== null && type === 'EXIF');
+  const out = new Output(b, (icc?.length ?? 0) + 128);
+  startWebp(out, header, icc !== null || header.icc !== null, orientation !== null || header.exif !== null);
+  if (icc) writeChunk(out, 'ICCP', icc);
+  for (const p of webpParts(b)) {
+    if (replaced(p.type)) continue;
+    // Copied with its padding byte, which the last chunk of a file may lack.
+    const next = p.end + (p.length & 1);
+    if (next <= b.length) out.keep(p.start, next);
+    else writeChunk(out, p.type, p.data);
+  }
+  if (orientation) writeChunk(out, 'EXIF', orientationTiff(orientation));
+  return finishWebp(out);
 }
 
 // The four operations
 
 /** The output pixels are RGB, so a CMYK or grey profile would ruin the colours. */
-const rgbOnly = (icc: Uint8Array | null) => (icc && icc.length >= 128 && startsWith(icc, 'RGB ', 16) ? new Uint8Array(icc) : null);
+const rgbOnly = (icc: Uint8Array | null) => (icc && startsWith(icc, 'RGB ', 16) ? new Uint8Array(icc) : null);
 
 /** Reads what it can. A damaged file gives the details found before the damage. */
 export async function readMeta(bytes: Uint8Array, kind: Kind): Promise<Meta> {
   const meta: Meta = { orientation: 1, icc: null, pngColour: null, animated: false };
   let icc: Uint8Array | null = null;
-  const orient = (exif: Uint8Array) => {
-    if (meta.orientation === 1) meta.orientation = orientationOf(exif);
-  };
+  // Only the first EXIF block counts, as in the decoders, whatever is in it.
+  let exif: Uint8Array | null = null;
 
   if (kind === 'jpeg') {
-    const profile: Uint8Array[] = [];
-    for (const s of readable(jpegSegments(bytes))) {
-      if (isExif(s)) orient(s.data);
-      else if (isProfile(s)) profile.push(s.data);
-    }
-    icc = joinProfile(profile);
+    ({ orientation: meta.orientation, icc } = jpegHeader(bytes));
   } else if (kind === 'png') {
     const colour: Uint8Array[] = [];
-    let profileSeen = false;
-    for (const c of readable(chunksFrom(bytes, startsWith(bytes, PNG_SIGNATURE) ? 8 : bytes.length))) {
-      if (c.type === 'eXIf') orient(c.data);
-      else if (c.type === 'iCCP' && !profileSeen) {
-        // A file has one profile. Unpacking every copy would let a small file run for minutes.
-        profileSeen = true;
-        icc = await pngProfile(c.data);
-      }
+    let profile: Uint8Array | null = null;
+    const start = startsWith(bytes, PNG_SIGNATURE) ? 8 : bytes.length;
+    for (const c of readable(chunksFrom(bytes, start))) if (c.type === 'eXIf') exif ??= c.data;
+    for (const c of readable(sound(chunksFrom(bytes, start)))) {
+      if (c.type === 'iCCP') profile = c.data;
       else if (c.type === 'acTL') meta.animated = true;
       else if (PNG_COLOUR.has(c.type)) colour.push(c.raw);
     }
+    // A file has one profile. Unpacking every copy would let a small file run for minutes.
+    if (profile) icc = cleanProfile(await pngProfile(profile));
     if (colour.length) meta.pngColour = join(colour);
   } else {
-    let parts: Part[] = [];
-    try {
-      parts = readable(webpParts(bytes));
-    } catch (e) {
-      if (!(e instanceof RangeError)) throw e;
-    }
-    for (const p of parts) {
-      if (p.type === 'EXIF') orient(p.data);
-      else if (p.type === 'ICCP') icc ??= p.data;
+    let profile: Uint8Array | null = null;
+    for (const p of readable(webpParts(bytes))) {
+      if (p.type === 'EXIF') exif ??= p.data;
+      else if (p.type === 'ICCP') profile ??= p.data;
       else if (p.type === 'VP8X' && ((p.data[0] ?? 0) & ANIMATION) !== 0) meta.animated = true;
     }
+    icc = cleanProfile(profile);
   }
 
+  if (exif) meta.orientation = orientationOf(exif);
   meta.icc = rgbOnly(icc);
   return meta;
 }
@@ -458,6 +762,11 @@ export async function addMeta(bytes: Uint8Array, kind: Kind, meta: NewMeta): Pro
 /**
  * The same picture with no EXIF (beyond orientation), XMP, IPTC, comments,
  * thumbnails or anything hidden after its end. Pixels are not touched.
+ *
+ * Not covered: bytes hidden inside the compressed picture data itself, such as
+ * after the end of a PNG's zlib stream or inside a JPEG scan. Finding them
+ * would mean decoding the picture. A quantisation or Huffman table that no
+ * component uses is kept too, because table contents are not read.
  */
 export function stripPrivate(bytes: Uint8Array, kind: Kind): Uint8Array {
   if (kind === 'jpeg') return stripJpeg(bytes);
@@ -472,7 +781,7 @@ function findSize(b: Uint8Array, kind: Kind): Size | null {
   }
   if (kind === 'jpeg') {
     for (const s of jpegSegments(b)) {
-      const m = s.marker;
+      const m = s.type;
       // Start of frame. C4, C8 and CC are in the same range but are not frames.
       if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
         return s.data.length < 5 ? null : { width: u16be(s.data, 3), height: u16be(s.data, 1) };

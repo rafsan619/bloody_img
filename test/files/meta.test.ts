@@ -184,7 +184,8 @@ test('nothing hides after the end', async () => {
 });
 
 test('nothing to strip: a clean file comes back byte for byte', async () => {
-  for (const file of [await jpeg(), await png(), await webp(), await webp({ lossless: true })]) {
+  const withProfile = await addMeta(await webp(), 'webp', { icc: await profile(200_000) });
+  for (const file of [await jpeg(), await png(), await webp(), await webp({ lossless: true }), Buffer.from(withProfile)]) {
     assert.deepEqual(stripPrivate(file, kindOf(file)), new Uint8Array(file));
   }
 });

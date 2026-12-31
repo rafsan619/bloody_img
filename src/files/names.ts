@@ -4,6 +4,8 @@ import type { Kind } from '../engine/types.ts';
 const ENDINGS: Record<Kind, string> = { jpeg: 'jpg', png: 'png', webp: 'webp' };
 /** Names that Windows keeps for devices, with any ending. */
 const DEVICES = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\.|$)/i;
+/** Marks that make the rest of a name display in another order, so "gpj.exe" can look like "exe.jpg". */
+const REORDER = /[\u202a-\u202e\u2066-\u2069]/g;
 /** Leaves room under the usual 255-byte limit for "-small", a number and an ending. */
 const MAX_BYTES = 200;
 
@@ -24,7 +26,7 @@ function shorten(text: string): string {
 const trimEnd = (part: string) => part.replace(/[. ]+$/, '');
 
 function clean(part: string): string {
-  const safe = trimEnd(part.toWellFormed().replace(/[<>:"|?*\x00-\x1f\x7f-\x9f]/g, '_'));
+  const safe = trimEnd(part.toWellFormed().replace(/[<>:"|?*\x00-\x1f\x7f-\x9f]/g, '_').replace(REORDER, '_'));
   return DEVICES.test(safe) ? '_' + safe : safe;
 }
 
@@ -45,7 +47,7 @@ export function outName(path: string, kind: Kind): string {
 }
 
 /** Windows and Mac ignore capitals, and Mac also how an accented letter is put together. */
-const key = (path: string) => path.normalize('NFC').toUpperCase();
+const key = (path: string) => path.normalize('NFC').toLowerCase().toUpperCase();
 
 /** Adds " (2)", " (3)" and so on to repeated names. No two results can overwrite each other. */
 export function uniqueNames(paths: string[]): string[] {

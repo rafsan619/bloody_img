@@ -55,3 +55,11 @@ test('a name that already has a number never clashes', () => {
 test('the two ways of writing an accented letter count as one name', () => {
   assert.deepEqual(uniqueNames(['\u00e9.jpg', 'e\u0301.jpg']), ['\u00e9.jpg', 'e\u0301 (2).jpg']);
 });
+
+test('names that Windows treats as one are one, and nothing reads backwards', () => {
+  for (const [a, b] of [['ß', 'ẞ'], ['θ', 'ϴ'], ['σ', 'ς']]) {
+    assert.deepEqual(uniqueNames([`${a}.png`, `${b}.png`]), [`${a}.png`, `${b} (2).png`]);
+  }
+  const marks = '\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
+  assert.equal(outName(`a${marks}b/x${marks}.png`, 'png'), `a_________b/x_________-small.png`);
+});
