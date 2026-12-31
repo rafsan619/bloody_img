@@ -1,0 +1,5 @@
+namespace palette_try
+
+/// Tuning-only build. Task 6 adds the palette entry point.
+@export("sqt_abi")
+pub fn sqt_abi() -> u32 { 1 }
