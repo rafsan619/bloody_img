@@ -1,0 +1,5 @@
+namespace squeeze
+
+/// Version of the exported interface. Raise it when a signature changes.
+@export("sq_abi")
+pub fn sq_abi() -> u32 { 1 }
