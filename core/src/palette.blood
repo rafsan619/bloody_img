@@ -1,0 +1,425 @@
+/// Choosing a small palette for a picture. Boxes are split where that lowers
+/// the squared error most (after Wu, 1991), then refined with k-means (Lloyd).
+/// All sums use premultiplied colours, so hidden colours never count.
+namespace squeeze.palette
+
+/// Colours are r | g<<8 | b<<16 | a<<24, not premultiplied. `error` is in
+/// thousandths of the mean squared error per channel, over visible pixels.
+/// Even areas count more (see EVEN_WEIGHT), so the plain error is never higher.
+pub struct Palette { colours: Vec<u32>, error: u64 }
+
+/// Largest error allowed at quality 0, 10, 20 and so on. The same table is in
+/// the design document.
+priv const LIMITS: [u64; 11] = [163340, 115630, 81860, 57950, 41030, 29050, 20560, 14560, 10310, 7300, 5170]
+
+priv const MAX_COLOURS: u64 = 256
+priv const MAX_ROUNDS: u64 = 8
+
+/// A run of equal pixels counts as many times as it is long, up to this. A
+/// changed colour is easy to see in an even area and hard to see on an edge,
+/// but a plain average over a mostly white page hides both.
+priv const EVEN_WEIGHT: u64 = 16
+
+/// Refining a split palette lowers its error by far less than this many times.
+priv const REFINE_GAIN: f64 = 2.0
+
+pub fn max_error(quality: u32) -> u64 {
+    if quality >= 100 { return LIMITS[10] }
+    let step = (quality / 10).to_u64()
+    let part = (quality % 10).to_u64()
+    (LIMITS[step] * (10 - part) + LIMITS[step + 1] * part) / 10
+}
+
+/// How different two colours look, on black plus on white.
+pub fn distance(a: u32, b: u32) -> u32 {
+    squeeze.palette_near.between(squeeze.palette_near.premultiply(a), squeeze.palette_near.premultiply(b))
+}
+
+@inline
+@overflow(wrap)
+priv fn scatter(key: u32, bits: u8) -> u64 { ((key * 0x9e37_79b1u32) >> (32 - bits)).to_u64() }
+
+priv const EXACT_BITS: u8 = 10
+
+/// The picture as it is, if it has at most 256 colours. All fully see-through
+/// pixels count as one colour.
+pub fn exact(img: view image.Image) -> Option<squeeze.png_out.Indexed> {
+    let px = img.pixels.view_of()
+    let total = px.len() / 4
+    let palette: Vec<u32> = []
+    let indices: Vec<u8> = Vec.filled(total, 0)
+    let out = indices.view_of_mut()
+    // Place in the palette plus 1, or 0 for a free slot.
+    let slots: Vec<u32> = Vec.filled(1u64 << EXACT_BITS, 0)
+    let last: u32 = 0
+    let index: u8 = 0
+    for i in 0..total {
+        let c = std.bytes.load_u32_le(px, i * 4)
+        if c >> 24 == 0 { c = 0 }
+        if c != last || i == 0 {
+            let at = scatter(c, EXACT_BITS)
+            while slots[at] != 0 && palette[slots[at].to_u64() - 1] != c { at = (at + 1) & ((1u64 << EXACT_BITS) - 1) }
+            if slots[at] == 0 {
+                if palette.len() == MAX_COLOURS { return .None }
+                palette.push(c)
+                slots[at] = palette.len().to_u32()
+            }
+            index = (slots[at] - 1).to_u8()
+            last = c
+        }
+        out[i] = index
+    }
+    .Some(squeeze.png_out.Indexed { w: img.w, h: img.h, palette: move palette, indices: move indices })
+}
+
+/// Totals for a group of pixels: enough to work out its error to any colour.
+@derive(Copy)
+priv struct Sums {
+    count: u64 = 0,
+    r: u64 = 0,
+    g: u64 = 0,
+    b: u64 = 0,
+    a: u64 = 0,
+    /// Each pixel's own weighted square, 3(r² + (r-a)²) + 4(..g..) + 2(..b..).
+    own: u64 = 0,
+}
+
+@inline
+priv fn own_square(p: u32) -> u64 { squeeze.palette_near.between(p, 0).to_u64() }
+
+@inline
+priv fn Sums.add(mut s: Sums, more: Sums) {
+    s.count += more.count
+    s.r += more.r
+    s.g += more.g
+    s.b += more.b
+    s.a += more.a
+    s.own += more.own
+}
+
+@inline
+priv fn Sums.less(s: Sums, part: Sums) -> Sums {
+    Sums { count: s.count - part.count, r: s.r - part.r, g: s.g - part.g, b: s.b - part.b, a: s.a - part.a, own: s.own - part.own }
+}
+
+/// Error around the group's own average. A float, because the squares of sums
+/// over a big picture don't fit in 64 bits. Only used to compare splits.
+priv fn Sums.spread(s: Sums) -> f64 {
+    if s.count == 0 { return 0.0 }
+    let r = s.r.to_f64()
+    let g = s.g.to_f64()
+    let b = s.b.to_f64()
+    let a = s.a.to_f64()
+    let around = 3.0 * (r * r + (r - a) * (r - a)) + 4.0 * (g * g + (g - a) * (g - a)) + 2.0 * (b * b + (b - a) * (b - a))
+    s.own.to_f64() - around / s.count.to_f64()
+}
+
+/// Exact error if every pixel here became the premultiplied colour `p`.
+priv fn Sums.error_to(s: Sums, p: u32) -> u64 {
+    let pr = (p & 255).to_i64()
+    let pg = ((p >> 8) & 255).to_i64()
+    let pb = ((p >> 16) & 255).to_i64()
+    let pa = (p >> 24).to_i64()
+    let r = s.r.to_i64()
+    let g = s.g.to_i64()
+    let b = s.b.to_i64()
+    let a = s.a.to_i64()
+    let cross = 3 * (r * pr + (r - a) * (pr - pa)) + 4 * (g * pg + (g - a) * (pg - pa)) + 2 * (b * pb + (b - a) * (pb - pa))
+    (s.own.to_i64() + s.count.to_i64() * own_square(p).to_i64() - 2 * cross).to_u64()
+}
+
+/// The average as a real palette colour. Only visible pixels are ever summed,
+/// so its alpha is at least 1.
+priv fn Sums.colour(s: Sums) -> u32 {
+    let a = (s.a + s.count / 2) / s.count
+    let whole = s.count * a
+    let r = std.num.min<u64>((s.r * 255 + whole / 2) / whole, 255)
+    let g = std.num.min<u64>((s.g * 255 + whole / 2) / whole, 255)
+    let b = std.num.min<u64>((s.b * 255 + whole / 2) / whole, 255)
+    (r | (g << 8) | (b << 16) | (a << 24)).to_u32()
+}
+
+/// Pixels whose colours share their top bits.
+@derive(Copy)
+priv struct Bin {
+    key: u32,
+    /// Rounded average, premultiplied.
+    mean: u32 = 0,
+    sums: Sums,
+}
+
+priv const SLOT_BITS: u8 = 18
+/// Past this many bins the table is 75% full.
+priv const MOST_BINS: u64 = 196_608
+/// The top 6, 5 and 4 bits of each channel. Four always fit.
+priv const KEYS: [u32; 3] = [0xfcfc_fcfc, 0xf8f8_f8f8, 0xf0f0_f0f0]
+
+priv struct Histogram {
+    bins: Vec<Bin>,
+    /// Place in `bins` plus 1, or 0 for a free slot.
+    slots: Vec<u32>,
+    detail: u64,
+    visible: u64,
+    has_clear: bool,
+}
+
+priv fn Histogram.add(mut h: Histogram, p: u32, sums: Sums) {
+    let key = p & KEYS[h.detail]
+    let at = scatter(key, SLOT_BITS)
+    loop {
+        let slot = h.slots[at]
+        if slot == 0 {
+            h.bins.push(Bin { key, sums })
+            h.slots[at] = h.bins.len().to_u32()
+            return
+        }
+        if h.bins[slot.to_u64() - 1].key == key {
+            h.bins[slot.to_u64() - 1].sums.add(sums)
+            return
+        }
+        at = (at + 1) & ((1u64 << SLOT_BITS) - 1)
+    }
+}
+
+/// Joins neighbouring bins by dropping one more bit per channel.
+priv fn Histogram.coarsen(mut h: Histogram) {
+    h.detail += 1
+    let old = std.mem.replace<Vec<Bin>>(mut h.bins, [])
+    for i in 0..h.slots.len() { h.slots[i] = 0 }
+    for bin in old { h.add(bin.key, bin.sums) }
+}
+
+priv fn histogram(px: [u8]) -> Histogram {
+    let h = Histogram { bins: [], slots: Vec.filled(1u64 << SLOT_BITS, 0), detail: 0, visible: 0, has_clear: false }
+    let total = px.len() / 4
+    let i: u64 = 0
+    while i < total {
+        let c = std.bytes.load_u32_le(px, i * 4)
+        let from = i
+        i += 1
+        while i < total && std.bytes.load_u32_le(px, i * 4) == c { i += 1 }
+        if c >> 24 == 0 {
+            h.has_clear = true
+            continue
+        }
+        let run = i - from
+        let n = run * std.num.min<u64>(run, EVEN_WEIGHT)
+        let p = squeeze.palette_near.premultiply(c)
+        h.visible += run
+        h.add(p, Sums {
+            count: n,
+            r: (p & 255).to_u64() * n,
+            g: ((p >> 8) & 255).to_u64() * n,
+            b: ((p >> 16) & 255).to_u64() * n,
+            a: (p >> 24).to_u64() * n,
+            own: own_square(p) * n,
+        })
+        if h.bins.len() > MOST_BINS { h.coarsen() }
+    }
+    for bin in mut h.bins {
+        let s = bin.sums
+        let half = s.count / 2
+        bin.mean = ((s.r + half) / s.count | ((s.g + half) / s.count << 8) | ((s.b + half) / s.count << 16) | ((s.a + half) / s.count << 24)).to_u32()
+    }
+    h
+}
+
+/// Bins `from` to `to` of the shuffled list.
+@derive(Copy)
+priv struct Region { from: u64, to: u64, spread: f64 }
+
+/// One split: colour number `at` became `low`, and `high` was added.
+/// `before` is the whole picture's error just before it.
+@derive(Copy)
+priv struct Split { at: u64, low: u32, high: u32, before: f64 }
+
+@derive(Copy)
+priv struct Cut { shift: u8, value: u32, low: Sums, whole: Sums }
+
+/// The cut of these bins that leaves the least error, on any channel.
+/// `.None` when they are all alike. `levels` is 256 empty sums, and is left so.
+priv fn best_cut(bins: [Bin], members: [u32], mut levels: [Sums]) -> Option<Cut> {
+    let whole = Sums {}
+    // Bits set anywhere, and bits set everywhere: a channel where they agree
+    // is the same throughout.
+    let some: u32 = 0
+    let all = std.u32.MAX
+    for m in members {
+        whole.add(bins[m.to_u64()].sums)
+        some |= bins[m.to_u64()].mean
+        all &= bins[m.to_u64()].mean
+    }
+    let best: Option<Cut> = .None
+    let least = std.f64.INFINITY
+    for shift in [0u8, 8, 16, 24] {
+        if ((some ^ all) >> shift) & 255 == 0 { continue }
+        let from: u64 = 255
+        let to: u64 = 0
+        for m in members {
+            let v = ((bins[m.to_u64()].mean >> shift) & 255).to_u64()
+            levels[v].add(bins[m.to_u64()].sums)
+            from = std.num.min<u64>(from, v)
+            to = std.num.max<u64>(to, v)
+        }
+        let low = Sums {}
+        for v in from..to {
+            if levels[v].count == 0 { continue }
+            low.add(levels[v])
+            levels[v] = Sums {}
+            let spread = low.spread() + whole.less(low).spread()
+            if spread < least {
+                least = spread
+                best = .Some(Cut { shift, value: v.to_u32(), low, whole })
+            }
+        }
+        levels[to] = Sums {}
+    }
+    best
+}
+
+/// The first colour, the splits that lead to 2, 3, 4 and more, and the error
+/// left at the end. Stops at `most` colours, or once the error is at `target`.
+priv fn split_all(bins: [Bin], most: u64, target: f64) -> (u32, Vec<Split>, f64) {
+    let members: Vec<u32> = Vec.with_capacity<u32>(bins.len())
+    let whole = Sums {}
+    for i in 0..bins.len() {
+        members.push(i.to_u32())
+        whole.add(bins[i].sums)
+    }
+    let levels: Vec<Sums> = Vec.filled(256, Sums {})
+    let boxes: Vec<Region> = [Region { from: 0, to: bins.len(), spread: whole.spread() }]
+    let splits: Vec<Split> = []
+    let left: f64 = 0.0
+    loop {
+        left = 0.0
+        let worst: u64 = 0
+        for i in 0..boxes.len() {
+            left = left + boxes[i].spread
+            if boxes[i].spread > boxes[worst].spread { worst = i }
+        }
+        let b = boxes[worst]
+        if boxes.len() == most || left <= target || b.spread <= 0.0 { break }
+        let .Some(cut) = best_cut(bins, members.view_of()[b.from..b.to], mut levels) else {
+            // Nothing left to separate here.
+            boxes[worst].spread = 0.0
+            continue
+        }
+        let i = b.from
+        let end = b.to
+        while i < end {
+            if (bins[members[i].to_u64()].mean >> cut.shift) & 255 <= cut.value {
+                i += 1
+            } else {
+                end -= 1
+                members.swap(i, end)
+            }
+        }
+        let high = cut.whole.less(cut.low)
+        boxes[worst] = Region { from: b.from, to: i, spread: cut.low.spread() }
+        boxes.push(Region { from: i, to: b.to, spread: high.spread() })
+        splits.push(Split { at: worst, low: cut.low.colour(), high: high.colour(), before: left })
+    }
+    (whole.colour(), splits, left)
+}
+
+/// Everything needed to try one palette size after another.
+priv struct Search {
+    h: Histogram,
+    first: u32,
+    splits: Vec<Split>,
+    /// The largest total error allowed.
+    limit: u64,
+}
+
+/// Before refining, `count` visible colours, after the see-through one.
+priv fn Search.starting(s: view Search, count: u64) -> Vec<u32> {
+    let skip: u64 = if s.h.has_clear { 1 } else { 0 }
+    let colours: Vec<u32> = []
+    if s.h.has_clear { colours.push(0) }
+    colours.push(s.first)
+    for split in s.splits.view_of()[0..count - 1] {
+        colours[split.at + skip] = split.low
+        colours.push(split.high)
+    }
+    colours
+}
+
+/// Gives each unused colour to the bin that is worst served.
+priv fn rescue(bins: [Bin], near: view squeeze.palette_near.Near, homes: [u32], groups: [Sums], from: u64, mut colours: Vec<u32>) {
+    let costs: Vec<u64> = []
+    for i in from..colours.len() {
+        if groups[i].count != 0 { continue }
+        if costs.len() == 0 {
+            for k in 0..bins.len() { costs.push(bins[k].sums.error_to(near.colours[homes[k].to_u64()])) }
+        }
+        let worst: u64 = 0
+        for k in 0..costs.len() { if costs[k] > costs[worst] { worst = k } }
+        costs[worst] = 0
+        colours[i] = bins[worst].sums.colour()
+    }
+}
+
+/// k-means from the split palette. With `polish` it runs until it stops
+/// helping. Without, it stops as soon as the answer is clear. Returns the
+/// colours that are used, and the total error.
+priv fn Search.refine(s: view Search, count: u64, polish: bool) -> (Vec<u32>, u64) {
+    let bins = s.h.bins.view_of()
+    let from: u64 = if s.h.has_clear { 1 } else { 0 }
+    let colours = s.starting(count)
+    let homes: Vec<u32> = Vec.filled(bins.len(), 0)
+    let best: Vec<u32> = []
+    let least = std.u64.MAX
+    for round in 0..=MAX_ROUNDS {
+        let near = squeeze.palette_near.Near.new(colours)
+        let groups: Vec<Sums> = Vec.filled(colours.len(), Sums {})
+        for i in 0..bins.len() {
+            let home = near.find(bins[i].mean, homes[i].to_u64())
+            homes[i] = home.to_u32()
+            groups[home].add(bins[i].sums)
+        }
+        let total: u64 = 0
+        for i in 0..groups.len() { total += groups[i].error_to(near.colours[i]) }
+        if total >= least { break }
+        let gain = least - total
+        least = total
+        best.clear()
+        for i in 0..colours.len() { if i < from || groups[i].count != 0 { best.push(colours[i]) } }
+        if round > 0 && gain < total / 1000 { break }
+        if !polish {
+            if total <= s.limit { break }
+            // Each round gains less than the one before, so this can't get there.
+            if round > 0 && total - s.limit > gain * (MAX_ROUNDS - round) { break }
+        }
+        for i in from..colours.len() { if groups[i].count != 0 { colours[i] = groups[i].colour() } }
+        rescue(bins, near, homes, groups, from, mut colours)
+    }
+    (best, least)
+}
+
+/// The smallest palette whose error is within `limit`. `.None` when even 256
+/// colours are not enough, which usually means a photo.
+pub fn choose(img: view image.Image, limit: u64) -> Option<Palette> {
+    let h = histogram(img.pixels.view_of())
+    if h.visible == 0 { return .Some(Palette { colours: [0u32], error: 0 }) }
+    let scale = 18 * h.visible
+    let most = MAX_COLOURS - (if h.has_clear { 1 } else { 0 })
+    let allowed = limit * scale / 1000
+    // Rounding colours to whole numbers costs a little, and refining wins it back.
+    let (first, splits, left) = split_all(h.bins, most, allowed.to_f64() * 0.9)
+    if left > allowed.to_f64() * REFINE_GAIN { return .None }
+    let search = Search { h: move h, first, splits: move splits, limit: allowed }
+
+    let high = search.splits.len() + 1
+    let (_, total) = search.refine(high, false)
+    if total > allowed { return .None }
+    // Palettes too small to get there by refining needn't be tried.
+    let low: u64 = 1
+    while low < high && search.splits[low - 1].before > allowed.to_f64() * REFINE_GAIN { low += 1 }
+    while low < high {
+        let middle = (low + high) / 2
+        let (_, total) = search.refine(middle, false)
+        if total <= allowed { high = middle } else { low = middle + 1 }
+    }
+    let (colours, total) = search.refine(high, true)
+    .Some(Palette { colours, error: total * 1000 / scale })
+}

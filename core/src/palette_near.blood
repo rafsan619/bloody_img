@@ -1,0 +1,150 @@
+/// Nearest palette colour, by the neighbour-list method of Orchard (1991).
+namespace squeeze.palette_near
+
+@inline
+priv fn scale(c: u32, a: u32) -> u32 { (c * a + 127) / 255 }
+
+/// Scales red, green and blue by alpha, as they look on black.
+@inline
+pub fn premultiply(c: u32) -> u32 {
+    let a = c >> 24
+    if a == 255 { return c }
+    scale(c & 255, a) | (scale((c >> 8) & 255, a) << 8) | (scale((c >> 16) & 255, a) << 16) | (a << 24)
+}
+
+@inline
+priv fn channel(c: u32, shift: u8) -> i32 { ((c >> shift) & 255).to_i32() }
+
+/// The error seen on black plus the error seen on white, for colours that are
+/// already premultiplied. The square root of this obeys the triangle rule.
+@inline
+pub fn between(p: u32, q: u32) -> u32 {
+    let da = channel(p, 24) - channel(q, 24)
+    let dr = channel(p, 0) - channel(q, 0)
+    let dg = channel(p, 8) - channel(q, 8)
+    let db = channel(p, 16) - channel(q, 16)
+    let wr = dr - da
+    let wg = dg - da
+    let wb = db - da
+    (3 * (dr * dr + wr * wr) + 4 * (dg * dg + wg * wg) + 2 * (db * db + wb * wb)).to_u32()
+}
+
+/// A palette with, for each colour, all the others from near to far.
+pub struct Near {
+    /// Premultiplied.
+    colours: Vec<u32>,
+    /// One row per colour: distance << 8 | index. A distance needs 21 bits.
+    rows: Vec<u32>,
+    /// One Spot per colour, as 16 numbers.
+    spots: Vec<i16>,
+    /// Finds a colour by its value: place in `colours` plus 1, or 0 when free.
+    slots: Vec<u16>,
+}
+
+/// A premultiplied colour laid out so that one vector step gives `between`:
+/// r, g, b on black, then on white, and the same times the channel's weight.
+@derive(Copy)
+priv struct Spot { plain: simd<i16, 8>, weighted: simd<i16, 8> }
+
+@inline
+priv fn spot(p: u32) -> Spot {
+    let a = channel(p, 24)
+    let r = channel(p, 0)
+    let g = channel(p, 8)
+    let b = channel(p, 16)
+    Spot {
+        plain: std.simd.i16x8.from_array([r.to_i16(), g.to_i16(), b.to_i16(), 0, (r - a).to_i16(), (g - a).to_i16(), (b - a).to_i16(), 0]),
+        weighted: std.simd.i16x8.from_array([(3 * r).to_i16(), (4 * g).to_i16(), (2 * b).to_i16(), 0, (3 * (r - a)).to_i16(), (4 * (g - a)).to_i16(), (2 * (b - a)).to_i16(), 0]),
+    }
+}
+
+/// The same number as `between`, for colour `i`.
+@inline
+priv fn apart(s: Spot, spots: [i16], i: u64) -> u32 {
+    let plain = std.simd.i16x8.wrapping_sub(s.plain, std.simd.i16x8.load_slice(spots, i * 16))
+    let weighted = std.simd.i16x8.wrapping_sub(s.weighted, std.simd.i16x8.load_slice(spots, i * 16 + 8))
+    std.simd.i32x4.reduce_add(plain.madd(weighted)).to_u32()
+}
+
+priv const SLOTS: u64 = 1024
+
+@inline
+@overflow(wrap)
+priv fn slot_of(p: u32) -> u64 { ((p * 0x9e37_79b1u32) >> 22).to_u64() }
+
+/// Shell sort. As quick as the library's on rows this short, and it makes the
+/// module 5 KB smaller after gzip.
+priv fn sort(mut row: [u32]) {
+    for gap in [57u64, 23, 10, 4, 1] {
+        for i in gap..row.len() {
+            let x = row[i]
+            let at = i
+            while at >= gap && row[at - gap] > x {
+                row[at] = row[at - gap]
+                at -= gap
+            }
+            row[at] = x
+        }
+    }
+}
+
+pub fn Near.new(palette: [u32]) -> Near {
+    let colours: Vec<u32> = Vec.with_capacity<u32>(palette.len())
+    for c in palette { colours.push(premultiply(c)) }
+    let rows: Vec<u32> = Vec.with_capacity<u32>(palette.len() * palette.len())
+    let row: Vec<u32> = []
+    for from in colours {
+        row.clear()
+        for i in 0..colours.len() { row.push((between(from, colours[i]) << 8) | i.to_u32()) }
+        sort(mut row)
+        for x in row { rows.push(x) }
+    }
+    let spots: Vec<i16> = Vec.filled(colours.len() * 16, 0)
+    let slots: Vec<u16> = Vec.filled(SLOTS, 0)
+    for i in 0..colours.len() {
+        let s = spot(colours[i])
+        std.simd.i16x8.store_slice(s.plain, mut spots, i * 16)
+        std.simd.i16x8.store_slice(s.weighted, mut spots, i * 16 + 8)
+        let at = slot_of(colours[i])
+        while slots[at] != 0 { at = (at + 1) & (SLOTS - 1) }
+        slots[at] = (i + 1).to_u16()
+    }
+    Near { colours: move colours, rows: move rows, spots: move spots, slots: move slots }
+}
+
+/// The place of exactly this premultiplied colour, if the palette has it.
+@inline
+pub fn Near.exact(near: view Near, p: u32) -> Option<u64> {
+    let at = slot_of(p)
+    while near.slots[at] != 0 {
+        let i = near.slots[at].to_u64() - 1
+        if near.colours[i] == p { return .Some(i) }
+        at = (at + 1) & (SLOTS - 1)
+    }
+    .None
+}
+
+/// The nearest colour to a premultiplied one. A good guess in `start` makes
+/// this fast, and any guess gives a right answer.
+@inline
+pub fn Near.find(near: view Near, p: u32, start: u64) -> u64 {
+    let spots = near.spots.view_of()
+    let goal = spot(p)
+    let first = apart(goal, spots, start)
+    if first == 0 { return start }
+    let count = near.colours.len()
+    let row = near.rows.view_of()[start * count..(start + 1) * count]
+    let best = first
+    let found = start
+    for packed in row {
+        // Anything further from `start` than twice `p` is can't be nearer to `p`.
+        if packed >> 8 >= 4 * first { break }
+        let i = (packed & 255).to_u64()
+        let d = apart(goal, spots, i)
+        if d < best {
+            best = d
+            found = i
+        }
+    }
+    found
+}

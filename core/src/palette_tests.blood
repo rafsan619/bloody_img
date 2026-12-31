@@ -1,0 +1,216 @@
+namespace squeeze.palette.tests
+
+/// Repeatable random numbers.
+struct Dice { state: u64 }
+
+@overflow(wrap)
+fn Dice.roll(mut d: Dice, sides: u64) -> u64 {
+    d.state = d.state * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407
+    (d.state >> 33) % sides
+}
+
+fn picture(w: u32, h: u32, colours: [u32]) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity_u8(colours.len() * 4)
+    for c in colours { pixels.push_u32_le(c) }
+    image.Image { w, h, pixels: move pixels }
+}
+
+/// Red changes with every pixel, blue with every 256.
+fn different(count: u32) -> image.Image {
+    let colours: Vec<u32> = []
+    for i in 0..count { colours.push(0xff00_0000 | (i % 256) | ((i / 256) << 16)) }
+    picture(count, 1, colours)
+}
+
+/// Four colours in blocks, each channel up to 1 step off.
+fn nearly_flat() -> image.Image {
+    let d = Dice { state: 1 }
+    let base = [(20u32, 30u32, 40u32), (200, 60, 60), (90, 180, 90), (240, 240, 250)]
+    let colours: Vec<u32> = []
+    for y in 0..32u64 {
+        for x in 0..32u64 {
+            let (r, g, b) = base[(x / 16) + (y / 16) * 2]
+            let dr = d.roll(2).to_u32()
+            let dg = d.roll(2).to_u32()
+            let db = d.roll(2).to_u32()
+            colours.push(0xff00_0000 | (r + dr) | ((g + dg) << 8) | ((b + db) << 16))
+        }
+    }
+    picture(32, 32, colours)
+}
+
+/// A smooth ramp with a little noise, so many colours are needed. Small,
+/// because the built-in test engine stops long runs.
+fn ramp(solid: bool) -> image.Image {
+    let d = Dice { state: 7 }
+    let colours: Vec<u32> = []
+    for y in 0..16u32 {
+        for x in 0..16u32 {
+            let r = x * 15 + d.roll(4).to_u32()
+            let g = y * 15 + d.roll(4).to_u32()
+            let b = (x + y) * 6 + d.roll(4).to_u32()
+            let a: u32 = if solid { 255 } else if x < 4 { 0 } else { y * 15 }
+            colours.push(r | (g << 8) | (b << 16) | (a << 24))
+        }
+    }
+    picture(16, 16, colours)
+}
+
+/// The palette's error on this picture, measured pixel by pixel.
+fn measured(img: view image.Image, colours: [u32]) -> u64 {
+    let total: u64 = 0
+    let seen: u64 = 0
+    for i in 0..img.pixels.len() / 4 {
+        let c = std.bytes.load_u32_le(img.pixels, i * 4)
+        if c >> 24 == 0 { continue }
+        seen += 1
+        let best = std.u32.MAX
+        for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
+        total += best.to_u64()
+    }
+    total * 1000 / (18 * seen)
+}
+
+test "exact" {
+    let .Some(ix) = squeeze.palette.exact(different(256)) else { assert false; return }
+    assert ix.palette.len() == 256
+    let same = true
+    for i in 0..256u64 {
+        if ix.palette[ix.indices[i].to_u64()] != (0xff00_0000 | i.to_u32()) { same = false }
+    }
+    assert same
+    assert squeeze.palette.exact(different(257)) is .None
+}
+
+test "exact joins all see-through pixels" {
+    let .Some(ix) = squeeze.palette.exact(picture(4, 1, [0x0012_3456u32, 0xff00_0001, 0x00ff_ffff, 0x0000_0000])) else { assert false; return }
+    assert ix.w == 4 && ix.h == 1
+    assert ix.palette.len() == 2
+    assert ix.indices[0] == ix.indices[2] && ix.indices[0] == ix.indices[3]
+    assert ix.palette[ix.indices[0].to_u64()] == 0
+    assert ix.palette[ix.indices[1].to_u64()] == 0xff00_0001
+}
+
+test "max_error" {
+    assert squeeze.palette.max_error(80) == 10310
+    assert squeeze.palette.max_error(85) == 8805
+    assert squeeze.palette.max_error(0) == 163340
+    assert squeeze.palette.max_error(100) == 5170
+}
+
+test "distance" {
+    assert squeeze.palette.distance(0xff00_0000, 0xffff_ffff) == 1_170_450
+    let d = Dice { state: 3 }
+    let same = true
+    let symmetric = true
+    let clear = true
+    for _ in 0..200u64 {
+        let a = d.roll(4_294_967_296).to_u32()
+        let b = d.roll(4_294_967_296).to_u32()
+        if squeeze.palette.distance(a, a) != 0 { same = false }
+        if squeeze.palette.distance(a, b) != squeeze.palette.distance(b, a) { symmetric = false }
+        if squeeze.palette.distance(a & 0x00ff_ffff, b & 0x00ff_ffff) != 0 { clear = false }
+    }
+    assert same
+    assert symmetric
+    assert clear
+}
+
+test "four flat colours" {
+    let .Some(pal) = squeeze.palette.choose(nearly_flat(), squeeze.palette.max_error(80)) else { assert false; return }
+    assert pal.colours.len() >= 4 && pal.colours.len() <= 8
+}
+
+test "solid stays solid" {
+    let .Some(pal) = squeeze.palette.choose(ramp(true), squeeze.palette.max_error(20)) else { assert false; return }
+    assert pal.colours.len() > 4
+    let solid = true
+    for c in pal.colours { if c >> 24 != 255 { solid = false } }
+    assert solid
+}
+
+test "see-through stays see-through" {
+    let .Some(pal) = squeeze.palette.choose(ramp(false), squeeze.palette.max_error(20)) else { assert false; return }
+    let clear: u64 = 0
+    for c in pal.colours { if c == 0 { clear += 1 } }
+    assert clear == 1
+}
+
+test "a picture with nothing to see needs one colour" {
+    let .Some(pal) = squeeze.palette.choose(picture(3, 1, [0x0000_00ffu32, 0x0000_ff00, 0x00ff_0000]), 5170) else { assert false; return }
+    assert pal.colours.len() == 1 && pal.colours[0] == 0 && pal.error == 0
+}
+
+test "the promised error holds for every pixel" {
+    for solid in [true, false] {
+        let img = ramp(solid)
+        for quality in [0u32, 20] {
+            let limit = squeeze.palette.max_error(quality)
+            let .Some(pal) = squeeze.palette.choose(img, limit) else { assert false; return }
+            assert pal.error <= limit
+            // Pixels pick their own nearest colour, so they can only do better.
+            assert measured(img, pal.colours) <= pal.error
+        }
+    }
+}
+
+test "lower quality needs fewer colours" {
+    let img = ramp(true)
+    let .Some(low) = squeeze.palette.choose(img, squeeze.palette.max_error(0)) else { assert false; return }
+    let .Some(high) = squeeze.palette.choose(img, squeeze.palette.max_error(20)) else { assert false; return }
+    assert low.colours.len() + 10 < high.colours.len()
+}
+
+test "noise is refused" {
+    let d = Dice { state: 11 }
+    let colours: Vec<u32> = []
+    for _ in 0..128u64 * 128 { colours.push(0xff00_0000 | d.roll(16_777_216).to_u32()) }
+    assert squeeze.palette.choose(picture(128, 128, colours), squeeze.palette.max_error(99)) is .None
+}
+
+test "same input, same palette" {
+    let limit = squeeze.palette.max_error(20)
+    let .Some(one) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
+    let .Some(two) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
+    assert one.colours == two.colours
+    assert one.error == two.error
+}
+
+test "nearest agrees with a plain search" {
+    let d = Dice { state: 5 }
+    for count in [1u64, 2, 17, 100] {
+        let colours: Vec<u32> = []
+        for _ in 0..count { colours.push(d.roll(4_294_967_296).to_u32()) }
+        let near = squeeze.palette_near.Near.new(colours)
+        let agree = true
+        let start: u64 = 0
+        for _ in 0..200u64 {
+            let c = d.roll(4_294_967_296).to_u32()
+            start = near.find(squeeze.palette_near.premultiply(c), start)
+            let best = std.u32.MAX
+            for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
+            if squeeze.palette.distance(c, colours[start]) != best { agree = false }
+        }
+        assert agree
+    }
+}
+
+test "a small even area keeps its colour" {
+    // Mostly white, with two pale blocks that a plain average would merge.
+    let colours: Vec<u32> = []
+    for y in 0..64u64 {
+        for x in 0..64u64 {
+            colours.push(if y < 8 && x < 16 { 0xffc4_d4dc } else if y < 8 && x >= 48 { 0xffcc_d8d0 } else { 0xffff_ffff })
+        }
+    }
+    let .Some(pal) = squeeze.palette.choose(picture(64, 64, colours), 5170) else { assert false; return }
+    assert pal.colours.len() == 3
+}
+
+test "refining keeps every colour in use" {
+    // Two tight clusters far apart, and room for more colours than that.
+    let colours: Vec<u32> = []
+    for i in 0..64u32 { colours.push(if i % 2 == 0 { 0xff00_0000 } else { 0xffff_ffff }) }
+    let .Some(pal) = squeeze.palette.choose(picture(64, 1, colours), 0) else { assert false; return }
+    assert pal.colours.len() == 2 && pal.error == 0
+}
