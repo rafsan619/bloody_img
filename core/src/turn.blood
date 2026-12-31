@@ -1,0 +1,34 @@
+namespace squeeze.turn
+
+/// Turn a picture so it looks upright, given its EXIF orientation (1 to 8).
+/// Any other number gives `.None`.
+pub fn turn(img: view image.Image, orientation: u32) -> Option<image.Image> {
+    if orientation < 1 || orientation > 8 { return .None }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let src = img.pixels.view_of()
+    let swap = orientation >= 5
+    let out_w = if swap { h } else { w }
+    let out_h = if swap { w } else { h }
+    let out: Vec<u8> = Vec.filled(src.len(), 0)
+    let dst = out.slice_mut(0, src.len())
+    for y in 0..out_h {
+        for x in 0..out_w {
+            // Where this output pixel comes from.
+            let (sx, sy) = match orientation {
+                1 => (x, y),
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (y, h - 1 - x),
+                7 => (w - 1 - y, h - 1 - x),
+                _ => (w - 1 - y, x),
+            }
+            let from = (sy * w + sx) * 4
+            let to = (y * out_w + x) * 4
+            std.bytes.store_u32_le_slice(mut dst, to, std.bytes.load_u32_le(src, from))
+        }
+    }
+    .Some(image.Image { w: out_w.to_u32(), h: out_h.to_u32(), pixels: move out })
+}
