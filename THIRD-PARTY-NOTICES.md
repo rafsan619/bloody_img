@@ -23,6 +23,66 @@ probe, scoring, and two-byte skip logic) is re-implemented in Blood from libdefl
 - Licensed under the MIT License (text below)
 - Source: <https://github.com/ebiggers/libdeflate>
 
+## musl — MIT License
+
+The wasm binary32/binary64 fma and remainder algorithms in `compiler/llvm/runtime/wasm_math.blood`
+are derived from musl's `fmaf.c` and `fmod.c`.
+
+- Copyright © 2005-2020 Rich Felker, et al.
+- Licensed under the MIT License (text below)
+- Source: <https://musl.libc.org/>
+
+## FDLIBM — LicenseRef-FDLIBM
+
+Portions of the following standard-library math files derive from Sun Microsystems' FDLIBM:
+
+- `std/math/special.blood`: `erf` and `erfc` piecewise rational approximation coefficients
+  (`s_erf.c`).
+- `std/math/exp.blood`: `expm1` range-reduction and kernel constants (`s_expm1.c`), plus `log2` and
+  `log10` split constants carried through `musl`.
+- `std/math/trig.blood`: `kernel_tan64` degree-27 minimax polynomial coefficients, `pi/4`
+  reflection, and reciprocal split (`k_tan.c`), plus the `2/pi` reduction-table bits matching
+  `e_rem_pio2.c` in `two_over_pi_times32` and `TWO_OVER_PI64`.
+- `std/math/atan.blood`: 4-interval reduction, `(hi, lo)` anchor splits, and polynomial
+  coefficients shared by `atan` and `atan2` (`s_atan.c`), plus the `asin_rational64` rational
+  approximation coefficients shared by `asin` and `acos` (`e_asin.c`, `e_acos.c`).
+
+License and source:
+
+- Licensed under `LicenseRef-FDLIBM` (Sun Microsystems permissive notices below)
+- Source: <https://www.netlib.org/fdlibm/>
+
+1993 notice (SunPro):
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this software
+is freely granted, provided that this notice is preserved.
+```
+
+1993 notice (SunSoft, carried by FDLIBM 5.3 `s_atan.c`, `e_asin.c`, `e_acos.c`, `e_rem_pio2.c`):
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```
+
+Notice carried by `k_tan.c` (2004 revision):
+
+```text
+Copyright 2004 Sun Microsystems, Inc.  All Rights Reserved.
+
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```
+
 ## image-rs — MIT License or Apache License 2.0
 
 The VP8 loop filters, YUV-to-RGB coefficients, and point upsampling in `pkg/image/` follow
@@ -30,7 +90,7 @@ image-rs 0.24.8; `pkg/image/fixtures/` contains synthetic test images generated 
 repository.
 
 - Copyright (c) PistonDevelopers and image-rs contributors
-- Licensed under the MIT License (text below) or the Apache License, Version 2.0 (text below)
+- Offered under the MIT License or the Apache License, Version 2.0. Used here under the MIT License (text below)
 - Source: <https://github.com/image-rs/image>
 
 ## MIT License
