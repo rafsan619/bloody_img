@@ -1,0 +1,8 @@
+/// The picture compressor's WebAssembly module.
+Package {
+    name: "squeeze"
+    src: "src"
+    caps: []
+    deps: [Dep { name: "image" }]
+    ffi: Ffi { symbols: ["sq_*"] }
+}

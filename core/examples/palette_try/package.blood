@@ -1,0 +1,8 @@
+/// Tuning-only module for the palette work. Never shipped.
+Package {
+    name: "palette_try"
+    src: "src"
+    caps: []
+    deps: [Dep { name: "squeeze" }, Dep { name: "image" }]
+    ffi: Ffi { symbols: ["sqt_*"] }
+}
