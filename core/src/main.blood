@@ -7,6 +7,8 @@ priv const MALFORMED: i32 = 2
 priv const TOO_BIG: i32 = 3
 priv const BAD_HANDLE: i32 = 4
 priv const BAD_ARGUMENT: i32 = 5
+/// All 1,023 places for open pictures and results are taken.
+priv const NO_ROOM: i32 = 6
 
 // Formats, numbered as in Blood's own image interface.
 priv const PNG: u32 = 1
@@ -96,8 +98,10 @@ pub fn sq_decode(bytes: [u8], max_pixels: u32, mut status: [u8]) -> u64 {
             return 0u64
         }
     }
-    put_status(mut status, OK)
-    std.hot.box_new<Pic>(Pic { img: move img })
+    match std.hot.try_box_new<Pic>(Pic { img: move img }) {
+        .Ok(handle) => { put_status(mut status, OK); handle },
+        .Err(_) => { put_status(mut status, NO_ROOM); 0u64 },
+    }
 }
 
 /// Fills 8 bytes: width, height.
@@ -171,7 +175,10 @@ pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
         .Some(.Err(status)) => { put_status(mut info, status); 0u64 },
         .Some(.Ok(bytes)) => {
             if format == JPEG { info[4] = 3 }
-            std.hot.box_new<Out>(Out { bytes: move bytes })
+            match std.hot.try_box_new<Out>(Out { bytes: move bytes }) {
+                .Ok(handle) => handle,
+                .Err(_) => { put_status(mut info, NO_ROOM); 0u64 },
+            }
         },
     }
 }

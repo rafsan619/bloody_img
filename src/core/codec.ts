@@ -4,6 +4,9 @@ export type CodecErrorCode = 'unsupported' | 'damaged' | 'too-big' | 'out-of-mem
 
 export class CodecError extends Error {
   code: CodecErrorCode;
+  /** The picture's size, when it is known and the code is `too-big`. */
+  width?: number;
+  height?: number;
   constructor(code: CodecErrorCode, options?: ErrorOptions) {
     super(code, options);
     this.name = 'CodecError';
@@ -22,6 +25,7 @@ type Exports = {
   __wasm_call_ctors?: () => void;
   blood_alloc(size: number, align: number): number;
   blood_free(ptr: number, size: number): void;
+  __blood_last_trap_ptr(): number;
   sq_inspect(ptr: number, len: number, out: number, outLen: number): number;
   sq_decode(ptr: number, len: number, maxPixels: number, status: number, statusLen: number): bigint;
   sq_size(pic: bigint, out: number, outLen: number): number;
@@ -37,7 +41,11 @@ type Exports = {
 const FORMAT: Record<Kind, number> = { png: 1, jpeg: 2, webp: 4 };
 const KIND: Record<number, Kind | undefined> = { 1: 'png', 2: 'jpeg', 4: 'webp' };
 const METHOD = ['lossless', 'exact-palette', 'reduced-palette', 'jpeg'] as const;
-const STATUS: Record<number, CodecErrorCode | undefined> = { 1: 'unsupported', 2: 'damaged', 3: 'too-big', 4: 'internal', 5: 'unsupported' };
+const STATUS: Record<number, CodecErrorCode | undefined> = { 1: 'unsupported', 2: 'damaged', 3: 'too-big', 4: 'internal', 5: 'unsupported', 6: 'out-of-memory' };
+/** Blood's own limit for one picture. */
+const MAX_PIXELS = 67_108_864;
+/** The number Blood records when it stops because memory ran out. */
+const TRAP_OUT_OF_MEMORY = 7;
 
 const errorFor = (status: number) => new CodecError(STATUS[status] ?? 'internal');
 
@@ -69,8 +77,12 @@ export class Codec {
     return this.#withBytes(bytes, (ptr) =>
       this.#withBuffer(16, (out) => {
         const status = this.#call((x) => x.sq_inspect(ptr, bytes.length, out, 16));
-        if (status !== 0) throw errorFor(status);
         const v = this.#view(out, 16);
+        if (status !== 0) {
+          const error = errorFor(status);
+          if (error.code === 'too-big') [error.width, error.height] = [v.getUint32(0, true), v.getUint32(4, true)];
+          throw error;
+        }
         const kind = KIND[v.getUint8(8)];
         if (!kind) throw new CodecError('unsupported');
         return { width: v.getUint32(0, true), height: v.getUint32(4, true), kind, hasAlpha: v.getUint8(10) === 1 };
@@ -78,9 +90,11 @@ export class Codec {
   }
 
   open(bytes: Uint8Array, maxPixels: number): Picture {
+    if (!(maxPixels >= 1)) throw new RangeError(`maxPixels must be at least 1, not ${maxPixels}`);
+    const cap = Math.min(Math.floor(maxPixels), MAX_PIXELS);
     const handle = this.#withBytes(bytes, (ptr) =>
       this.#withBuffer(4, (status) => {
-        const pic = this.#call((x) => x.sq_decode(ptr, bytes.length, maxPixels, status, 4));
+        const pic = this.#call((x) => x.sq_decode(ptr, bytes.length, cap, status, 4));
         if (pic === 0n) throw errorFor(this.#view(status, 4).getInt32(0, true));
         return pic;
       }));
@@ -145,7 +159,17 @@ export class Codec {
       return run(this.#x);
     } catch (cause) {
       this.#dead = true;
-      throw new CodecError('internal', { cause });
+      throw new CodecError(this.#ranOut() ? 'out-of-memory' : 'internal', { cause });
+    }
+  }
+
+  /** After a crash: was it for lack of memory? */
+  #ranOut(): boolean {
+    try {
+      const at = this.#x.__blood_last_trap_ptr() >>> 0;
+      return at !== 0 && this.#view(at, 4).getUint32(0, true) === TRAP_OUT_OF_MEMORY;
+    } catch {
+      return false;
     }
   }
 

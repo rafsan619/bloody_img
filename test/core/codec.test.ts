@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import jpegJs from 'jpeg-js';
 import sharp from 'sharp';
@@ -115,4 +116,47 @@ test('memory is flat over 200 rounds', async () => {
     if (i === 50) at50 = c.memoryBytes;
   }
   assert.equal(c.memoryBytes, at50);
+});
+
+test('too many open pictures is out of memory, not a crash', async () => {
+  const c = await newCodec();
+  const tiny = toPng(1, 1, new Uint8Array(4));
+  const open: { free(): void }[] = [];
+  assert.throws(() => { for (let i = 0; i < 2000; i++) open.push(c.open(tiny, 1e6)); }, code('out-of-memory'));
+  assert.equal(c.dead, false);
+  for (const p of open) p.free();
+  c.open(tiny, 1e6).free();
+});
+
+test('running out of memory is named, even though it ends the module', async () => {
+  type Raw = { blood_alloc(n: number, a: number): number; blood_free(p: number, n: number): void };
+  const real = WebAssembly.instantiate;
+  let raw!: Raw;
+  WebAssembly.instantiate = (async (m: WebAssembly.Module, i: WebAssembly.Imports) => {
+    const made = await real(m, i);
+    raw = made.exports as unknown as Raw;
+    return made;
+  }) as unknown as typeof real;
+  const c = await newCodec().finally(() => { WebAssembly.instantiate = real; });
+  // Fill the module's memory, then give 16 MB back. The photo needs 48 MB.
+  let last = 0;
+  for (const n of [512e6, 64e6, 16e6]) for (let p; (p = raw.blood_alloc(n, 16) >>> 0); ) if (n === 16e6) last = p;
+  raw.blood_free(last, 16e6);
+  const photo = readFileSync('test/corpus/photo-tokyo.jpg');
+  assert.throws(() => c.open(photo, 48e6), code('out-of-memory'));
+  assert.equal(c.dead, true);
+});
+
+test('an enormous picture still says how big it is', async () => {
+  const c = await newCodec();
+  assert.throws(() => c.inspect(rawPng(65_536, 65_536, null)), (e: unknown) =>
+    e instanceof CodecError && e.code === 'too-big' && e.width === 65_536 && e.height === 65_536);
+});
+
+test('odd pixel limits are handled', async () => {
+  const c = await newCodec();
+  const png = toPng(8, 8, alphaPicture(8, 8));
+  c.open(png, Infinity).free();
+  c.open(png, 2 ** 32).free();
+  for (const bad of [NaN, -1, 0]) assert.throws(() => c.open(png, bad), RangeError);
 });

@@ -5,7 +5,7 @@ import { Codec } from '../../src/core/codec.ts';
 
 let compiled: Promise<WebAssembly.Module> | undefined;
 export async function newCodec(): Promise<Codec> {
-  compiled ??= readFile('build/core.wasm').then((b) => WebAssembly.compile(b));
+  compiled ??= readFile(process.env.CORE_WASM ?? 'build/core.wasm').then((b) => WebAssembly.compile(b));
   return Codec.create(await compiled);
 }
 
