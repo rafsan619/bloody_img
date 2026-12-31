@@ -33,6 +33,7 @@
   background: var(--table);
   color: var(--ink);
   font: 400 1.0625rem/1.45 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  scroll-padding: .5rem 0 calc(var(--foot, 0px) + .5rem);   /* app.ts measures the bottom line */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -69,6 +70,9 @@ button:hover { background: var(--mount); }
 .solid { background: var(--beet); color: var(--mount); }
 .solid:hover { background: var(--ink); border-color: var(--ink); }
 .solid:disabled { background: transparent; border: 2px dashed currentColor; color: color-mix(in srgb, var(--ink) 75%, var(--table)); cursor: default; }
+
+/* Off only for the moment the fonts take, so it does not flash another look. */
+.drop .solid:disabled { background: var(--beet); border-style: solid; border-color: var(--beet); color: var(--mount); cursor: progress; }
 
 .link { margin-left: -.5rem; border-color: transparent; padding: 0 .5rem; text-decoration: underline; text-underline-offset: .2em; }
 
@@ -145,9 +149,10 @@ noscript { display: block; padding: var(--edge); }
 select { width: 100%; padding: 0 .5rem; background: var(--mount); color: var(--ink); font-weight: 400; }
 
 input[type=range] { appearance: none; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer; }
-input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--ink); }
-input[type=range]::-moz-range-track { height: 4px; background: var(--ink); }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -10px; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
+/* Drawn as a border: systems that set their own colours drop backgrounds. */
+input[type=range]::-webkit-slider-runnable-track { box-sizing: border-box; height: 4px; border-top: 4px solid var(--ink); }
+input[type=range]::-moz-range-track { box-sizing: border-box; height: 4px; border-top: 4px solid var(--ink); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -14px; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 5px solid var(--beet); border-radius: var(--corner); background: var(--mount); }
 
 .sheet { width: 100%; max-width: none; margin: auto 0 0; padding: 0; border: 0; border-top: 3px solid var(--ink); background: var(--mount); color: inherit; }
@@ -170,6 +175,7 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
   content-visibility: auto;
   contain-intrinsic-size: auto 6.75rem;
 }
+.row:focus-visible { outline-offset: -3px; }
 .row + .row { border-top: 1px solid var(--line); }
 
 .mount {
@@ -245,9 +251,11 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
 .zoom button:first-child { border-radius: var(--corner) 0 0 var(--corner); }
 .zoom button:last-child { margin-left: -2px; border-radius: 0 var(--corner) var(--corner) 0; }
 .zoom button:focus-visible { z-index: 1; }
+@media (forced-colors: active) { .zoom [aria-pressed=true] { forced-color-adjust: none; } }
 .zoom [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--mount); }
 
-.stage { flex: 1; min-height: 0; display: grid; overflow: auto; overscroll-behavior: contain; border: clamp(.5rem, 2vw, 1.25rem) solid var(--mount); border-radius: 6px; }
+/* It keeps some room in the smallest windows; there, the whole view scrolls. */
+.stage { flex: 1 0 0; min-height: 8rem; display: grid; overflow: auto; overscroll-behavior: contain; border: clamp(.5rem, 2vw, 1.25rem) solid var(--mount); border-radius: 6px; }
 .stage.fitted { overflow: hidden; }
 .stage .notice { align-self: center; margin: 1rem; }
 .pair { position: relative; margin: auto; overflow: hidden; cursor: ew-resize; }
@@ -299,4 +307,10 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
 
   .compare-foot { grid-template-columns: 1fr auto; }
   .compare-foot input { grid-area: 1 / 1 / 2 / -1; }
+}
+
+/* ---- Short windows: the bottom line would take up too much of them */
+
+@media (max-height: 32em) {
+  .foot { position: static; }
 }

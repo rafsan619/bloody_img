@@ -3,6 +3,9 @@
 import { formatSize, widthFor } from './copy.ts';
 import { el } from './dom.ts';
 
+/** The least width and height a picture is drawn at in Fit, so it can be seen. */
+const LEAST = 32;
+
 export function openCompare(before: Blob, after: Blob, name: string, opener: HTMLElement): void {
   const urls = [URL.createObjectURL(before), URL.createObjectURL(after)];
   const original = el('img', { className: 'original', alt: 'Original', src: urls[0]!, draggable: false });
@@ -55,9 +58,12 @@ export function openCompare(before: Blob, after: Blob, name: string, opener: HTM
     else stage.tabIndex = 0;   // so arrow keys can scroll it
     fit.setAttribute('aria-pressed', String(fitted));
     full.setAttribute('aria-pressed', String(!fitted));
-    const scale = fitted ? Math.min(1, stage.clientWidth / w, stage.clientHeight / h) : 1;
-    pair.style.width = `${w * scale}px`;
-    pair.style.height = `${h * scale}px`;
+    // Fit enlarges only pictures too tiny to see. One far longer than it is wide
+    // is drawn wider than it should be: a hair's breadth would show nothing.
+    const scale = fitted ? Math.min(Math.max(1, LEAST / Math.min(w, h)), stage.clientWidth / w, stage.clientHeight / h) : 1;
+    const least = fitted ? LEAST : 0;
+    pair.style.width = `${Math.max(least, w * scale)}px`;
+    pair.style.height = `${Math.max(least, h * scale)}px`;
     placeDivider();
   }
 

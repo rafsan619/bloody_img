@@ -57,7 +57,7 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
   const why = el('p', { className: 'why', id: `why-${++count}`, textContent: WHY_HEIC, hidden: true });
 
   const button = (text: string, onClick: (b: HTMLElement) => void) => {
-    const b = el('button', { type: 'button', textContent: text, attrs: { 'aria-label': `${text} ${name}` } });
+    const b = el('button', { type: 'button', textContent: text, attrs: { 'aria-label': `${text} ${path}` } });
     b.addEventListener('click', () => onClick(b));
     return b;
   };
@@ -115,8 +115,13 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     retry.hidden = busy || !(state === 'cancelled' || (failure && WORTH_RETRYING.has(failure.code)));
     ask.hidden = busy || failure?.code !== 'heic';
 
-    // The button someone was on may have just gone: move them to the next one.
-    if (focused?.hidden) buttons.find((b) => !b.hidden)?.focus();
+    // The button someone was on may have just gone: move them to the next one,
+    // or to the row itself when it has none left.
+    if (focused?.hidden) {
+      const next = buttons.find((b) => !b.hidden) ?? li;
+      if (next === li) li.tabIndex = -1;
+      next.focus();
+    }
   }
 
   return { li, mount, img, render };

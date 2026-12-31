@@ -7,7 +7,7 @@ const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M
 
 export async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/test/ui/screen.html${query}`);
-  await expect(page.getByRole('heading', { name: 'Squeeze' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();   // off until the fonts are in
 }
 
 /** Drops made-up files on the page. Each is a tiny real PNG, padded to `size`. */
@@ -24,6 +24,17 @@ export async function drop(page: Page, files: Drop[]): Promise<void> {
     return dt;
   }, { files, png: TINY_PNG });
   await page.dispatchEvent('.drop', 'drop', { dataTransfer: data });
+}
+
+/**
+ * Everything a screen reader can reach right now, as the browser reports it.
+ * While a modal dialog is open, that is only what is inside the dialog.
+ */
+export async function heard(page: Page): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  return nodes.filter((n) => !n.ignored).map((n) => String(n.name?.value ?? ''));
 }
 
 export const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });

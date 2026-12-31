@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { open } from './helpers.ts';
+import { heard, open } from './helpers.ts';
 
 const photo = readFileSync(new URL('../corpus/photo-goose.jpg', import.meta.url)).toString('base64');
 
@@ -130,6 +130,62 @@ test('kept pictures have nothing to compare', async ({ page }) => {
   });
   await expect(page.getByRole('button', { name: 'Save logo.png' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Compare/ })).toHaveCount(0);
+});
+
+/** Drops a test picture as it is, and opens the comparison. */
+async function startWith(page: Page, file: string): Promise<void> {
+  await open(page);
+  const data = readFileSync(new URL(`../corpus/${file}`, import.meta.url)).toString('base64');
+  await page.evaluate(({ data, file }) => {
+    window.squeeze.engine.plans[file] = { after: 1 };
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], file, { type: 'image/png' }));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, { data, file });
+  await page.getByRole('button', { name: `Compare ${file}` }).click();
+  await expect(page.locator('.pair')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Fit' })).toHaveAttribute('aria-pressed', 'true');
+}
+
+for (const file of ['odd-1x20000.png', 'odd-1x1.png']) {
+  test(`Fit shows ${file}, and keeps it inside the frame`, async ({ page }) => {
+    await startWith(page, file);
+    const pair = await box(page, '.pair');
+    const stage = await box(page, '.stage');
+    expect(pair.width).toBeGreaterThanOrEqual(32);
+    expect(pair.height).toBeGreaterThanOrEqual(32);
+    expect(pair.height).toBeLessThanOrEqual(stage.height);
+    expect(await box(page, '.pair .result')).toEqual(await box(page, '.pair .original'));
+  });
+}
+
+test('in a very small window the picture keeps its room and the rest scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await start(page);
+  expect((await box(page, '.stage')).height).toBeGreaterThanOrEqual(128);
+  expect((await box(page, '.pair')).height).toBeGreaterThan(40);
+  await page.getByRole('button', { name: 'Close' }).focus();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('slider').focus();
+  await expect(page.getByRole('slider')).toBeInViewport({ ratio: 1 });
+});
+
+test('a batch that finishes behind the comparison is still announced', async ({ page }) => {
+  await start(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.squeeze.engine.plans['late.png'] = { after: 0.5, hold: 'saving' };
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(1_000_000)], 'late.png'));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await page.getByRole('button', { name: 'Compare goose.jpg' }).click();
+  await page.evaluate(() => window.squeeze.engine.release('late.png'));
+  await expect.poll(async () => (await heard(page)).some((t) => /^2 pictures done, .+ smaller$/.test(t))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.app > [aria-live]')).toHaveCount(1);   // back, not lost with the dialog
 });
 
 for (const width of [320, 1280]) {

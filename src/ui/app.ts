@@ -21,6 +21,19 @@ export interface Engine {
   events: JobEvents | null;
 }
 
+/** The longest anyone waits for fonts before the page works without them. */
+const FONTS_MS = 3000;
+
+/**
+ * Settles once every font file is in, whichever letters it holds. Otherwise a
+ * file name with, say, a Polish letter would fetch one more file after pictures
+ * have arrived. A font that fails or is slow never locks people out.
+ */
+export async function fontsReady(): Promise<void> {
+  const all = Promise.allSettled([...document.fonts].map((font) => font.load()));
+  await Promise.race([all, new Promise((done) => setTimeout(done, FONTS_MS))]);
+}
+
 export type Finished = { path: string; file: File; result: Result };
 
 /** How long after the last change of a setting the pictures run again. */
@@ -59,9 +72,11 @@ export function startApp(root: HTMLElement, engine: Engine): void {
     accept: 'image/jpeg,image/png,image/webp',
   });
   const choose = button(engine.phone ? 'Choose pictures' : 'Choose', () => picker.click(), 'solid');
+  const INVITE = 'Drop pictures or folders here';
+  const invite = el('p', { className: 'invite', textContent: INVITE, hidden: engine.phone });
   const drop = el('section', { className: 'drop', attrs: { 'aria-label': 'Add pictures' } },
     el('div', { className: 'opening' },
-      ...(engine.phone ? [] : [el('p', { className: 'invite', textContent: 'Drop pictures or folders here' })]),
+      invite,
       el('p', { className: 'start' }, ...(engine.phone ? [] : ['or']), choose),
       el('p', { className: 'promise', textContent: 'You get smaller copies back. Your originals stay as they are.' })),
     picker);
@@ -73,6 +88,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   const sheet = el('dialog', { className: 'sheet', attrs: { 'aria-label': 'Settings' } });
   const sheetBody = el('div', { className: 'sheet-body' }, button('Done', () => sheet.close(), 'solid'));
   sheet.append(sheetBody);
+  const openSheet = () => { sheet.showModal(); placeLive(); };
   sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });   // a tap outside it
 
   const list = el('ul', { className: 'rows', attrs: { 'aria-label': 'Your pictures' } });
@@ -89,7 +105,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   root.replaceChildren(
     el('header', { className: 'head' },
       el('h1', { attrs: { 'aria-label': 'Squeeze' } }, el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters)),
-      button('Settings', () => sheet.showModal(), 'open-settings'),
+      button('Settings', openSheet, 'open-settings'),
       el('p', { className: 'private' }, 'Your pictures stay on this device', button('How to check', showHowToCheck, 'link'))),
     el('main', { className: 'table' }, drop, notice, side, list),
     foot, sheet, live);
@@ -105,7 +121,20 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   wide.addEventListener('change', placeSettings);
   placeSettings();
 
+  // The bottom line lies over the page, so whatever is focused must stop above it.
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--foot', `${foot.offsetHeight}px`);
+  }).observe(foot);
+
   // ---- Taking files in
+
+  choose.disabled = true;
+  const fonts = fontsReady();
+  void fonts.then(() => {
+    choose.disabled = false;
+    invite.textContent = INVITE;
+    invite.hidden = engine.phone;
+  });
 
   picker.addEventListener('change', () => {
     addFiles([...picker.files!].map((file) => ({ path: file.name, file })));
@@ -128,7 +157,13 @@ export function startApp(root: HTMLElement, engine: Engine): void {
 
   async function takeFrom(dt: DataTransfer): Promise<void> {
     const folders = [...dt.items].some((i) => i.kind === 'file');
-    const files = await collectFiles(dt);
+    const files = await collectFiles(dt);   // first: the browser empties a drop once its event is over
+    if (files.length && choose.disabled) {
+      invite.textContent = 'Getting ready';
+      invite.hidden = false;
+      say('Getting ready');
+    }
+    await fonts;
     if (files.length) addFiles(files);
     else if (folders) tell('Nothing in there to open. Drop pictures, or a folder of pictures.');
   }
@@ -182,6 +217,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   function compare({ file, result }: Row, opener: HTMLElement): void {
     const { bytes, kind } = result!;
     openCompare(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${kind}` }), file.name, opener);
+    placeLive();
   }
 
   function cancel(row: Row): void {
@@ -216,7 +252,6 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   }
 
   function clear(): void {
-    clearTimeout(settling);
     for (const row of rows.values()) if (row.state === 'working') engine.cancel(row.id);
     rows.clear();
     thumbs.clear();
@@ -262,8 +297,21 @@ export function startApp(root: HTMLElement, engine: Engine): void {
     if (text) say(text);
   }
 
-  /** The one place a screen reader listens to. */
-  function say(text: string): void { live.textContent = text; }
+  /** Speaks. A new element each time, so the same words twice are said twice. */
+  function say(text: string): void { live.replaceChildren(el('span', { textContent: text })); }
+
+  /**
+   * An open dialog shuts everything outside it off from screen readers, so the
+   * one place they listen to moves inside, and back out when it closes.
+   */
+  function placeLive(): void {
+    const home = document.querySelector('dialog[open]') ?? root;
+    if (live.parentElement === home) return;
+    live.replaceChildren();   // old news is not repeated
+    home.append(live);
+  }
+  // Caught on the way down, before a closing dialog takes itself off the page.
+  document.addEventListener('close', placeLive, true);
 }
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
