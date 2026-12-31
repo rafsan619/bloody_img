@@ -1,6 +1,6 @@
 // Every sentence the screen can say, and how sizes are written. No page access
 // here, so it can be tested on its own.
-import type { FailCode, FailDetail, Limits, Note, Result, Stage } from '../engine/types.ts';
+import type { FailCode, FailDetail, Limits, Note, Stage } from '../engine/types.ts';
 
 type Device = { phone: boolean; limits: Limits };
 
@@ -54,9 +54,8 @@ export function noteText(note: Note, before: number, after: number): string {
 }
 
 /** The notes to show for a result. A file that grew always says so. */
-export function notesFor(result: Result, before: number): Note[] {
-  const { notes, bytes } = result;
-  const grew = bytes.length > before && !notes.includes('bigger-than-original');
+export function notesFor(notes: Note[], before: number, after: number): Note[] {
+  const grew = after > before && !notes.includes('bigger-than-original');
   return grew ? [...notes, 'bigger-than-original'] : notes;
 }
 
@@ -73,6 +72,7 @@ export function message(code: FailCode, detail: FailDetail | undefined, { phone,
         : `Too large (${size}). Make it smaller in another app first.`;
     }
     case 'too-many-bytes': return `This file is over ${formatSize(limits.maxBytes)}, the limit here.`;
+    case 'unreadable': return 'This file was moved or changed. Add it again.';
     case 'webp-too-long': return 'WebP allows 16,383 pixels per side. Choose PNG, or a smaller longest side.';
     case 'jpeg-too-long': return 'JPEG allows 65,535 pixels per side. Choose PNG, or a smaller longest side.';
     case 'out-of-memory': return 'Not enough memory. Close other tabs, then try again.';
@@ -92,6 +92,11 @@ function tooLarge(megapixels: number | undefined, limit: number): string {
 export function tooManyFiles(phone: boolean, max: number): string {
   return `${max} at a time${phone ? ' on phones' : ''}. Drop the rest when these are done.`;
 }
+
+export const COULD_NOT_LOAD = "Squeeze couldn't load. Check your connection, then reload the page.";
+export const TOO_OLD = 'This browser is too old for Squeeze. Update it, or try another one.';
+export const TOO_MUCH_FOR_ZIP = 'Too much for one zip. Save the pictures one by one.';
+export const COULD_NOT_ZIP = "Couldn't make the zip. Close other tabs, then try again.";
 
 export type Tally = { done: number; failed: number; before: number; after: number };
 

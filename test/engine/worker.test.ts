@@ -82,7 +82,7 @@ test('a file that can\'t be read is one fail', async () => {
   const w = await start();
   const gone = blob(new Uint8Array(9));
   gone.arrayBuffer = () => Promise.reject(new DOMException('moved', 'NotReadableError'));
-  assert.deepEqual((await w.job(5, gone)).map((m) => (m.t === 'fail' ? m.code : m.t)), ['stage', 'crashed']);
+  assert.deepEqual((await w.job(5, gone)).map((m) => (m.t === 'fail' ? m.code : m.t)), ['stage', 'unreadable']);
   assert.equal((await w.job(6, blob(corpus('odd-1x1.png')))).at(-1)!.t, 'done');
 });
 

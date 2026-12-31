@@ -21,7 +21,7 @@ It should be best at one thing: **making PNG screenshots and graphics much small
 ## Goals
 
 1. PNG screenshots come out within 5% of the size `sharp`'s palette mode gives, at equal or better SSIM.
-2. The Blood module is clearly smaller than the existing ones. The first target, 180 KB after Brotli, proved out of reach at Gate 1, so the final limit is set at Gate 2 from measured numbers. The matching jSquash and Squoosh modules add up to about 359 KB (table below).
+2. The Blood module is clearly smaller than the existing ones. The first target, 180 KB after Brotli, proved out of reach at Gate 1, so the final limit, set at Gate 2, is 300 KB after gzip. The matching jSquash and Squoosh modules add up to about 359 KB (table below).
 3. A picture never comes back bigger unless the person asked for a different format or size. If it does, its row says so.
 4. After the page has loaded, it makes no network requests while working. It also works offline.
 5. Someone who has never heard of "lossy" can use it without reading anything.

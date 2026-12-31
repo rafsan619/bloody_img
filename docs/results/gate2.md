@@ -24,7 +24,7 @@ Left out: `unseen-photo-text.png`. Too photo-like for 256 colours, so we keep th
 
 ## Module size
 
-673,793 bytes raw, **298,077 after gzip**, 248,643 after Brotli. The matching jSquash and Squoosh modules total 434,460 after gzip and 358,718 after Brotli, and do somewhat more: stronger JPEG and lossy WebP. The final limit is the owner's to set.
+673,793 bytes raw, **298,077 after gzip**, 248,643 after Brotli. The matching jSquash and Squoosh modules total 434,460 after gzip and 358,718 after Brotli, and do somewhat more: stronger JPEG and lossy WebP. The final limit, decided after this gate, is 300,000 after gzip.
 
 ## Photos: JPEG against MozJPEG
 

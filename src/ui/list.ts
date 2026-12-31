@@ -1,8 +1,13 @@
 // One row per file: what it shows in each state.
-import type { FailCode, FailDetail, Limits, Note, Result, Settings, Stage } from '../engine/types.ts';
+import type { FailCode, FailDetail, Kind, Limits, Note, Settings, Stage } from '../engine/types.ts';
 import { formatSize, message, noteText, notesFor, savedText, STAGES, WHY_HEIC, widthFor } from './copy.ts';
 import { el } from './dom.ts';
 import { sameSettings } from './settings.ts';
+
+/** A finished picture. A Blob, because the browser can keep those outside the page's memory. */
+export type Done = { blob: Blob; kind: Kind; width: number; height: number; notes: Note[] };
+
+export type Finished = { path: string; result: Done };
 
 export type Row = {
   readonly id: number;
@@ -11,7 +16,7 @@ export type Row = {
   settings: Settings;          // what the current run or result was asked for
   state: 'working' | 'done' | 'failed' | 'cancelled';
   stage: Stage | null;         // null while waiting for its turn
-  result: Result | null;       // kept while running again, so the old size stays up
+  result: Done | null;         // kept while running again, so the old size stays up
   failure: { code: FailCode; detail?: FailDetail } | null;
 };
 
@@ -83,11 +88,11 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     const focused = buttons.find((b) => b === document.activeElement);
     const { state, result, failure } = row;
     const busy = isBusy(row, settings);
-    const notes = result ? notesFor(result, file.size) : [];
+    const notes = result ? notesFor(result.notes, file.size, result.blob.size) : [];
     const kept = keptWhole(notes);
 
     sizes.hidden = state === 'failed' && !busy;
-    const now = result && !kept ? result.bytes.length : null;
+    const now = result && !kept ? result.blob.size : null;
     after.hidden = now === null;
     if (now !== null) {
       after.textContent = formatSize(now);
@@ -102,7 +107,7 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     else if (state === 'cancelled') text = 'Cancelled.';
     else if (failure) { text = message(failure.code, failure.detail, device); warn = true; }
     else {
-      text = notes.map((n) => noteText(n, file.size, result!.bytes.length)).join(' ');
+      text = notes.map((n) => noteText(n, file.size, result!.blob.size)).join(' ');
       warn = notes.some((n) => n === 'looks-like-photo' || n === 'bigger-than-original');
     }
     status.textContent = text;

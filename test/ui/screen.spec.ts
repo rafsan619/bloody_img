@@ -493,11 +493,11 @@ test.describe('rows', () => {
   test('Save and Save all hand over the finished pictures', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
-      const w = window as unknown as { saves: unknown[] };
+      const w = window as unknown as { saves: string[] };
       w.saves = [];
-      document.addEventListener('squeeze:save', (e) => {
-        const { items, asZip } = (e as CustomEvent).detail;
-        w.saves.push({ paths: items.map((i: { path: string }) => i.path), asZip });
+      document.addEventListener('click', (e) => {
+        const link = (e.target as Element).closest('a');
+        if (link) { w.saves.push(link.download); e.preventDefault(); }
       });
     });
     await drop(page, [{ name: 'a.png' }, { name: 'bad.png', plan: { fail: 'damaged' } }, { name: 'c.png', plan: { hold: 'saving' } }]);
@@ -506,8 +506,8 @@ test.describe('rows', () => {
     await expect(all).toBeDisabled();
     await page.evaluate(() => window.squeeze.engine.release('c.png'));
     await all.click();
-    expect(await page.evaluate(() => (window as unknown as { saves: unknown[] }).saves))
-      .toEqual([{ paths: ['a.png'], asZip: false }, { paths: ['a.png', 'c.png'], asZip: true }]);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { saves: string[] }).saves))
+      .toEqual(['a-small.png', 'squeezed-pictures.zip']);
   });
 
   test('the batch is announced once, when it is done', async ({ page }) => {
@@ -575,7 +575,10 @@ test.describe('for everyone', () => {
   test('the whole flow works from the keyboard', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
-      document.addEventListener('squeeze:save', (e) => { document.body.dataset.saved = `${document.body.dataset.saved ?? ''}${(e as CustomEvent).detail.items.length}`; });
+      document.addEventListener('click', (e) => {
+        const link = (e.target as Element).closest('a');
+        if (link) { document.body.dataset.saved = `${document.body.dataset.saved ?? ''}${link.download};`; e.preventDefault(); }
+      });
     });
     const tabTo = async (name: string) => {
       for (let i = 0; i < 20; i++) {
@@ -605,7 +608,7 @@ test.describe('for everyone', () => {
     await page.keyboard.press('Space');
     await tabTo('Save all as zip');
     await page.keyboard.press('Enter');
-    await expect(page.locator('body')).toHaveAttribute('data-saved', '12');
+    await expect(page.locator('body')).toHaveAttribute('data-saved', 'a-small.jpg;squeezed-pictures.zip;');
   });
 
   for (const [width, height] of [[1280, 800], [640, 400], [320, 640]] as const) {

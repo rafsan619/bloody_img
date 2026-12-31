@@ -5,7 +5,7 @@ export type Stage = 'reading' | 'opening' | 'resizing' | 'saving';
 export type Note = 'kept' | 'animated-kept' | 'looks-like-photo' | 'bigger-than-original';
 export type FailCode =
   | 'unsupported' | 'heic' | 'avif' | 'damaged' | 'too-many-pixels' | 'too-many-bytes'
-  | 'webp-too-long' | 'jpeg-too-long' | 'out-of-memory' | 'crashed' | 'timed-out';
+  | 'unreadable' | 'webp-too-long' | 'jpeg-too-long' | 'out-of-memory' | 'crashed' | 'timed-out';
 export type FailDetail = { megapixels?: number };
 export type Result = { bytes: Uint8Array; kind: Kind; width: number; height: number; notes: Note[] };
 export type JobEvents = {

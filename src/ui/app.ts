@@ -1,10 +1,11 @@
 // The whole screen: takes files in, hands them to the engine, shows what comes back.
-import type { JobEvents, Limits, Result, Settings } from '../engine/types.ts';
+import type { JobEvents, Limits, Settings } from '../engine/types.ts';
 import { openCompare } from './compare.ts';
-import { failedText, spokenText, tooManyFiles, totalText, type Tally } from './copy.ts';
+import { COULD_NOT_LOAD, COULD_NOT_ZIP, failedText, spokenText, TOO_MUCH_FOR_ZIP, TOO_OLD, tooManyFiles, totalText, type Tally } from './copy.ts';
 import { el } from './dom.ts';
 import { collectFiles, type Incoming } from './intake.ts';
-import { canRerun, createRowView, isBusy, isReady, type Row, type RowView } from './list.ts';
+import { canRerun, createRowView, isBusy, isReady, type Finished, type Row, type RowView } from './list.ts';
+import { saveOne, saveZip } from './save.ts';
 import { createSettings, sameSettings } from './settings.ts';
 import { Thumbs } from './thumbs.ts';
 
@@ -15,9 +16,13 @@ export interface Engine {
   readonly phone: boolean;
   readonly limits: Limits;
   readonly maxFiles: number;
+  /** Settles once pictures can run, and fails if they never will. */
+  readonly ready: Promise<void>;
   add(id: number, file: File, s: Settings): void;
   cancel(id: number): void;
   rerunAll(jobs: { id: number; file: File }[], s: Settings): void;
+  /** Nothing more is coming for now: give back what memory it can. */
+  rest(): void;
   events: JobEvents | null;
 }
 
@@ -34,18 +39,11 @@ export async function fontsReady(): Promise<void> {
   await Promise.race([all, new Promise((done) => setTimeout(done, FONTS_MS))]);
 }
 
-export type Finished = { path: string; file: File; result: Result };
-
 /** How long after the last change of a setting the pictures run again. */
 const SETTLE_MS = 300;
 
-/**
- * Both Save buttons end up here: one picture as it is, or all of them in one
- * zip. Task 14 puts the downloads here. Until then it only says what was asked.
- */
-export function savePictures(items: Finished[], asZip: boolean): void {
-  document.dispatchEvent(new CustomEvent('squeeze:save', { detail: { items, asZip } }));
-}
+/** A page that takes longer than this to load says so. */
+const SLOW_MS = 1000;
 
 /** Task 15 puts the "How to check" explanation here. */
 export function showHowToCheck(): void {}
@@ -57,6 +55,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   let settings: Settings;
   let settling: ReturnType<typeof setTimeout> | undefined;
   let announced = true;   // nothing to say until a batch starts
+  let zipping = false;
 
   // ---- What is on the page
 
@@ -94,7 +93,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   const list = el('ul', { className: 'rows', attrs: { 'aria-label': 'Your pictures' } });
   const total = el('span', { className: 'total' });
   const failed = el('span', { className: 'failed' });
-  const saveAll = button('Save all as zip', () => savePictures(finished(), true), 'solid');
+  const saveAll = button('Save all as zip', () => void zipAll(), 'solid');
   const foot = el('footer', { className: 'foot', hidden: true },
     el('p', { className: 'sum' }, total, failed), button('Clear list', clear), saveAll);
   const live = el('p', { className: 'hush', attrs: { 'aria-live': 'polite' } });
@@ -129,12 +128,24 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   // ---- Taking files in
 
   choose.disabled = true;
-  const fonts = fontsReady();
-  void fonts.then(() => {
+  let failure = '';   // why the page can't work, once that is known
+  const gettingReady = () => {
+    invite.textContent = 'Getting ready';
+    invite.hidden = false;
+    say('Getting ready');
+  };
+  const slow = setTimeout(gettingReady, SLOW_MS);
+  const ready = Promise.all([fontsReady(), engine.ready]).then(() => {
     choose.disabled = false;
     invite.textContent = INVITE;
     invite.hidden = engine.phone;
-  });
+    return true;
+  }, () => {
+    invite.hidden = true;
+    failure = typeof WebAssembly === 'undefined' ? TOO_OLD : COULD_NOT_LOAD;
+    tell(failure);
+    return false;
+  }).finally(() => clearTimeout(slow));
 
   picker.addEventListener('change', () => {
     addFiles([...picker.files!].map((file) => ({ path: file.name, file })));
@@ -158,12 +169,8 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   async function takeFrom(dt: DataTransfer): Promise<void> {
     const folders = [...dt.items].some((i) => i.kind === 'file');
     const files = await collectFiles(dt);   // first: the browser empties a drop once its event is over
-    if (files.length && choose.disabled) {
-      invite.textContent = 'Getting ready';
-      invite.hidden = false;
-      say('Getting ready');
-    }
-    await fonts;
+    if (files.length && choose.disabled && !failure) gettingReady();
+    if (!(await ready)) return tell(failure);
     if (files.length) addFiles(files);
     else if (folders) tell('Nothing in there to open. Drop pictures, or a folder of pictures.');
   }
@@ -176,7 +183,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
 
     const added = taken.map(({ path, file }) => {
       const row: Row = { id: nextId++, path, file, settings, state: 'working', stage: null, result: null, failure: null };
-      const view = createRowView(row, engine, { compare, save: (r) => savePictures([asFinished(r)], false), cancel, retry });
+      const view = createRowView(row, engine, { compare, save: (r) => saveOne(asFinished(r)), cancel, retry });
       const full = Object.assign(row, { view });
       rows.set(row.id, full);
       view.render(settings);
@@ -193,7 +200,10 @@ export function startApp(root: HTMLElement, engine: Engine): void {
 
   engine.events = {
     onStage: (id, stage) => change(id, (row) => { row.stage = stage; }),
-    onDone: (id, result) => change(id, (row) => { row.state = 'done'; row.result = result; }),
+    onDone: (id, { bytes, ...rest }) => change(id, (row) => {
+      row.state = 'done';
+      row.result = { ...rest, blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${rest.kind}` }) };
+    }),
     onFail: (id, code, detail) => change(id, (row) => {
       row.state = 'failed';
       row.result = null;
@@ -215,8 +225,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
   }
 
   function compare({ file, result }: Row, opener: HTMLElement): void {
-    const { bytes, kind } = result!;
-    openCompare(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${kind}` }), file.name, opener);
+    openCompare(file, result!.blob, file.name, opener);
     placeLive();
   }
 
@@ -257,6 +266,7 @@ export function startApp(root: HTMLElement, engine: Engine): void {
     thumbs.clear();
     list.replaceChildren();
     announced = true;
+    engine.rest();
     tell('');
     refresh();
     choose.focus();
@@ -264,8 +274,21 @@ export function startApp(root: HTMLElement, engine: Engine): void {
 
   // ---- The line at the bottom
 
-  const asFinished = ({ path, file, result }: Row): Finished => ({ path, file, result: result! });
+  const asFinished = ({ path, result }: Row): Finished => ({ path, result: result! });
   const finished = () => [...rows.values()].filter((r) => isReady(r, settings)).map(asFinished);
+
+  async function zipAll(): Promise<void> {
+    zipping = true;
+    tell('');
+    refresh();
+    try {
+      await saveZip(finished());
+    } catch (error) {
+      tell(error instanceof RangeError ? TOO_MUCH_FOR_ZIP : COULD_NOT_ZIP);
+    }
+    zipping = false;
+    refresh();
+  }
 
   function refresh(): void {
     const tally: Tally = { done: 0, failed: 0, before: 0, after: 0 };
@@ -276,21 +299,24 @@ export function startApp(root: HTMLElement, engine: Engine): void {
       else if (row.result) {
         tally.done++;
         tally.before += row.file.size;
-        tally.after += row.result.bytes.length;
+        tally.after += row.result.blob.size;
       }
     }
     root.classList.toggle('has-rows', rows.size > 0);
+    // With a list on the page, only the bottom line is sure to be in view.
+    if (rows.size) foot.prepend(notice);
+    else drop.after(notice);
     foot.hidden = rows.size === 0;
     total.textContent = busy ? `${rows.size - busy} of ${rows.size} finished` : totalText(tally);
     failed.textContent = busy ? '' : failedText(tally.failed);
-    saveAll.disabled = busy > 0 || tally.done === 0;
+    saveAll.disabled = busy > 0 || tally.done === 0 || zipping;
     if (!busy && !announced) {
       announced = true;
       say(spokenText(tally));
     }
   }
 
-  /** Shows a message under the drop area, or takes it away. */
+  /** Shows a message, or takes it away. `refresh` decides where it sits. */
   function tell(text: string): void {
     notice.textContent = text;
     notice.hidden = !text;

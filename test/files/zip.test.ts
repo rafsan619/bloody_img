@@ -15,7 +15,8 @@ const files = [
   { path: 'empty.png', bytes: new Uint8Array() },
 ];
 
-const zipBytes = async (of = files) => Buffer.from(await makeZip(of).arrayBuffer());
+const asBlobs = (of: typeof files) => of.map(({ path, bytes }) => ({ path, blob: new Blob([bytes as Uint8Array<ArrayBuffer>]) }));
+const zipBytes = async (of = files) => Buffer.from(await (await makeZip(asBlobs(of))).arrayBuffer());
 
 function listed(root: string): string[] {
   return readdirSync(root, { recursive: true, withFileTypes: true })
@@ -91,22 +92,34 @@ test('headers: stored, UTF-8, dated 1980-01-01, with the right checksums', async
 });
 
 test('the result is a zip blob, and an empty one is allowed', async () => {
-  assert.equal(makeZip(files).type, 'application/zip');
-  const empty = Buffer.from(await makeZip([]).arrayBuffer());
+  assert.equal((await makeZip(asBlobs(files))).type, 'application/zip');
+  const empty = await zipBytes([]);
   assert.equal(empty.length, 22);
   assert.equal(empty.readUInt32LE(0), 0x06054b50);
 });
 
-test('too many files or too many bytes are refused before any work', () => {
-  const one = { path: 'a', bytes: new Uint8Array() };
-  assert.throws(() => makeZip(Array(65_535).fill(one)), RangeError);
-  // Only the length is looked at, so no 4 GB has to exist.
-  const huge = (length: number) => ({ path: 'big', bytes: { length } as Uint8Array });
-  assert.throws(() => makeZip([huge(2 ** 32)]), RangeError);
-  assert.throws(() => makeZip([huge(2 ** 31), huge(2 ** 31)]), RangeError);
+test('too many files or too many bytes are refused before anything is read', async () => {
+  const one = { path: 'a', blob: new Blob() };
+  await assert.rejects(makeZip(Array(65_535).fill(one)), RangeError);
+  // Only the size is looked at, so no 4 GB has to exist.
+  const huge = (size: number) => ({ path: 'big', blob: { size, arrayBuffer: () => assert.fail('it was read') } as unknown as Blob });
+  await assert.rejects(makeZip([huge(2 ** 32)]), RangeError);
+  await assert.rejects(makeZip([huge(2 ** 31), huge(2 ** 31)]), RangeError);
 });
 
-test('65,534 files are fine', () => {
-  const many = Array.from({ length: 65_534 }, (_, i) => ({ path: `${i}`, bytes: new Uint8Array() }));
-  assert.ok(makeZip(many).size > 0);
+test('65,534 files are fine', async () => {
+  const many = Array.from({ length: 65_534 }, (_, i) => ({ path: `${i}`, blob: new Blob() }));
+  assert.ok((await makeZip(many)).size > 0);
+});
+
+test('only one picture is in memory at a time', async () => {
+  let open = 0, most = 0;
+  const blobs = Array.from({ length: 6 }, (_, i) => {
+    const blob = new Blob([`picture ${i}`]);
+    const read = blob.arrayBuffer.bind(blob);
+    blob.arrayBuffer = async () => { most = Math.max(most, ++open); const b = await read(); open--; return b; };
+    return { path: `${i}`, blob };
+  });
+  await makeZip(blobs);
+  assert.equal(most, 1);
 });

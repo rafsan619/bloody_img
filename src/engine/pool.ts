@@ -94,6 +94,11 @@ export class Pool {
     this.#pump();
   }
 
+  /** Ends the workers that have nothing to do, the only way to get their memory back. */
+  rest(): void {
+    for (const slot of this.#slots) if (!slot.job) this.#retire(slot);
+  }
+
   /** A batch that starts from nothing gets new workers another try. */
   #retryIfQuiet(): void {
     if (!this.#queue.length && [...this.#slots].every((slot) => !slot.job)) this.#failedStarts = 0;

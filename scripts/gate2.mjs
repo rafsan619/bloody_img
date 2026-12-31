@@ -137,7 +137,7 @@ sharp with its strongest packing and no dithering, at the lowest quality that lo
 \nThe second set was not used for tuning, though three of its pictures (inbox, shadows, pixel-art) showed faults that were then fixed.\n${photos.length ? `\nLeft out: ${photos.map((r) => `\`${r.f}\``).join(', ')}. Too photo-like for 256 colours, so we keep the exact PNG (${photos.map((r) => n(r.ours)).join(', ')} bytes) and suggest JPEG. sharp makes ${photos.map((r) => n(r.plan)).join(', ')} bytes, with visible loss.\n` : ''}
 ## Module size
 
-${n(bytes.length)} bytes raw, **${n(gz)} after gzip**, ${n(br)} after Brotli. The matching jSquash and Squoosh modules total 434,460 after gzip and 358,718 after Brotli, and do somewhat more: stronger JPEG and lossy WebP. The final limit is the owner's to set.
+${n(bytes.length)} bytes raw, **${n(gz)} after gzip**, ${n(br)} after Brotli. The matching jSquash and Squoosh modules total 434,460 after gzip and 358,718 after Brotli, and do somewhat more: stronger JPEG and lossy WebP. The final limit, decided after this gate, is 300,000 after gzip.
 
 ## Photos: JPEG against MozJPEG
 

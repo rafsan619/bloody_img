@@ -23,7 +23,8 @@ function record(size: number, name: Uint8Array, fields: [at: number, bytes: 2 | 
   return out;
 }
 
-export function makeZip(files: { path: string; bytes: Uint8Array }[]): Blob {
+/** Reads one picture at a time, for its checksum, and refuses what won't fit before reading any. */
+export async function makeZip(files: { path: string; blob: Blob }[]): Promise<Blob> {
   if (files.length > MAX_FILES) throw new RangeError('too many files for one zip');
   const encoder = new TextEncoder();
   const names = files.map((f) => encoder.encode(f.path));
@@ -31,17 +32,17 @@ export function makeZip(files: { path: string; bytes: Uint8Array }[]): Blob {
   let total = END;
   files.forEach((f, i) => {
     if (names[i]!.length > 0xffff) throw new RangeError('file name too long for a zip');
-    total += LOCAL + CENTRAL + 2 * names[i]!.length + f.bytes.length;
+    total += LOCAL + CENTRAL + 2 * names[i]!.length + f.blob.size;
   });
   if (total > MAX_BYTES) throw new RangeError('too much for one zip');
 
-  const parts: Uint8Array[] = [];
+  const parts: BlobPart[] = [];
   const directory: Uint8Array[] = [];
   let offset = 0;
-  files.forEach((f, i) => {
+  for (const [i, { blob }] of files.entries()) {
     const name = names[i]!;
-    const crc = crc32(f.bytes);
-    const size = f.bytes.length;
+    const size = blob.size;
+    const crc = size ? crc32(new Uint8Array(await blob.arrayBuffer())) : 0;
     const local = record(LOCAL, name, [
       [0, 4, 0x04034b50], [4, 2, 20], [6, 2, UTF8_NAMES], [12, 2, DATE_1980_01_01],
       [14, 4, crc], [18, 4, size], [22, 4, size], [26, 2, name.length],
@@ -50,14 +51,14 @@ export function makeZip(files: { path: string; bytes: Uint8Array }[]): Blob {
       [0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, UTF8_NAMES], [14, 2, DATE_1980_01_01],
       [16, 4, crc], [20, 4, size], [24, 4, size], [28, 2, name.length], [42, 4, offset],
     ]));
-    parts.push(local, f.bytes);
+    parts.push(local as Uint8Array<ArrayBuffer>, blob);
     offset += local.length + size;
-  });
+  }
 
   const length = directory.reduce((sum, d) => sum + d.length, 0);
   const end = record(END, new Uint8Array(), [
     [0, 4, 0x06054b50], [8, 2, files.length], [10, 2, files.length], [12, 4, length], [16, 4, offset],
   ]);
-  // The Blob takes the pictures as they are, so they are not copied into one big array first.
+  // Made from the pictures' own Blobs, so the browser never needs the whole zip in memory.
   return new Blob([...parts, ...directory, end] as BlobPart[], { type: 'application/zip' });
 }

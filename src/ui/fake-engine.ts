@@ -19,6 +19,7 @@ export class FakeEngine implements Engine {
   readonly phone: boolean;
   readonly limits: Limits;
   readonly maxFiles: number;
+  readonly ready = Promise.resolve();
   events: JobEvents | null = null;
 
   readonly plans: Record<string, Plan> = {};
@@ -54,6 +55,8 @@ export class FakeEngine implements Engine {
     this.#runs = new Map(jobs.map(({ id, file }) => [id, { file, settings, started: false }]));
     this.#next();
   }
+
+  rest(): void {}
 
   /** Lets a file go on from the stage its plan holds it at. */
   release(name: string): void {

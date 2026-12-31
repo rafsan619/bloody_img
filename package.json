@@ -6,6 +6,7 @@
   "scripts": {
     "build:core": "node scripts/build-core.mjs",
     "build:release": "node scripts/build-core.mjs --release",
+    "build": "npm run build:release && tsc && vite build",
     "corpus": "node scripts/corpus.mjs",
     "gate1": "npm run build:release && node scripts/gate1.mjs",
     "gate2": "npm run build:release && node scripts/gate2.mjs",

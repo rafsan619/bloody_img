@@ -19,6 +19,16 @@ async function start(module: WebAssembly.Module): Promise<void> {
   }
 }
 
+/** Fails when the file was moved, deleted or changed since it was added. */
+async function read(file: Blob): Promise<ArrayBuffer> {
+  try {
+    return await file.arrayBuffer();
+  } catch (error) {
+    if (error instanceof RangeError) throw error;   // no room for it
+    throw new JobError('unreadable', undefined, { cause: error });
+  }
+}
+
 /** Always ends in exactly one `done` or `fail`. */
 async function work({ id, file, settings, limits }: Job): Promise<void> {
   try {
@@ -26,11 +36,10 @@ async function work({ id, file, settings, limits }: Job): Promise<void> {
     say({ t: 'stage', id, stage: 'reading' });
     // Checked here too, so that an enormous file is never read into memory.
     if (file.size > limits.maxBytes) throw new JobError('too-many-bytes');
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = new Uint8Array(await read(file));
     const result = await runJob(codec, bytes, settings, limits, (stage) => say({ t: 'stage', id, stage }));
     say({ t: 'done', id, result }, [result.bytes.buffer as ArrayBuffer]);
   } catch (error) {
-    // Anything else, such as a file that was moved, is "try it again" to the person.
     const { code, detail } = asJobError(error);
     say({ t: 'fail', id, code, detail });
   }

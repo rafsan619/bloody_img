@@ -17,7 +17,7 @@
 - Never read or port libimagequant or pngquant source (GPL). Use the published methods named in Task 5.
 - No runtime npm dependencies except the two font packages. No CDN, analytics or remote requests.
 - Pixel limits: 24,000,000 on phones, 48,000,000 on computers. File limits: 40 MB and 150 MB. Batch limits: 50 and 500.
-- Module budget: at most 300 KB gzip at Gate 1 (raised from 250 by the owner after the first run). The owner sets the final limit at Gate 2, from measured numbers. 1 KB is 1,000 bytes. Always measure `build/release.wasm`.
+- Module budget: at most 300 KB gzip at Gate 1 (raised from 250 by the owner after the first run). The owner sets the final limit at Gate 2, from measured numbers. 1 KB is 1,000 bytes. Always measure `build/release.wasm`. Decided at Gate 2: 300 KB is the final limit.
 - Private details never survive in any output, including kept originals.
 - Interface wording follows the spec: sentence case, plain verbs, errors that say what to do.
 - Blood traps on integer overflow, even in release builds. Use `@overflow(wrap)` only on functions that need wrapping, and clamp before narrowing.
@@ -720,7 +720,7 @@ default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-
   2. Install Clang and LLD 23.1.8 or later from apt.llvm.org, checking the key's fingerprint. Set `BLOOD_CC` and `BLOOD_WASM_LD`.
   3. Download `blood-0.0.28-linux-x86_64.tar.gz` and check it against SHA-256 `6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b`. Install with `install.sh --version 0.0.28 --archive … --checksums …`.
   4. `npm run build:core` with an empty `BLOOD_CACHE_DIR`, twice. The two files must be identical.
-  5. `node scripts/size.mjs build/release.wasm --max-gzip N`, with the limit the owner set at Gate 2
+  5. `node scripts/size.mjs build/release.wasm --max-gzip 300000`
   6. `npm run check`, `npm run build`, then Playwright. WebKit runs in a second job on macOS, using the module built in the first.
   7. Upload `build/core.wasm` and `dist/`. The published module always comes from this job, never from a PC.
   8. Nightly: `FUZZ_MINUTES=10`.
