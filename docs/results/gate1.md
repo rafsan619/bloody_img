@@ -1,0 +1,42 @@
+# Gate 1 results
+
+**FAIL** on Windows (10.0.26300), AMD Ryzen 5 3500X 6-Core Processor, Node v24.17.0, 2026-12-31.
+
+| Condition | Needed | Measured | |
+|---|---|---|---|
+| 1. Asks the browser for nothing | 0 imports | 0 | Pass |
+| 2a. JPEG valid in two decoders, SSIM each | at least 0.95 | 10 of 10 valid, lowest 0.9473 | **Fail** |
+| 2b. PNG exact in two decoders | 10 of 10 | 10 of 10 | Pass |
+| 3. 12.2-megapixel JPEG, open and save | at most 3,000 ms | 269 ms (median of 314, 269, 263, 269, 266) | Pass |
+| 4. Module after gzip | at most 250,000 bytes | 292,241 bytes | **Fail** |
+| 5a. Memory after 1,000 calls | same as after 50 | 35,323,904 then 35,323,904 bytes | Pass |
+| 5b. Damaged files | 10,000 with 0 crashes, none over 5 s | 10,000 tried, 0 crashes, slowest 111 ms | Pass |
+
+Module: 662,051 bytes raw, 292,241 gzip, 242,866 Brotli. 2,869 of the damaged files still opened, so the damage reached past the first checks.
+
+## Each picture
+
+"Usual library" is libjpeg-turbo through sharp at the same settings, for scale.
+
+| File | Before | After | Result | Usual library |
+|---|---:|---:|---|---|
+| photo-coin.jpg | 666,328 | 594,035 | SSIM 0.9789 | 594,017, SSIM 0.9789 |
+| photo-flowers.jpg | 496,418 | 457,165 | SSIM 0.9854 | 457,147, SSIM 0.9854 |
+| photo-goose.jpg | 448,874 | 405,169 | SSIM 0.9868 | 405,151, SSIM 0.9868 |
+| photo-jellyfish.jpg | 274,506 | 254,842 | SSIM 0.9902 | 254,824, SSIM 0.9902 |
+| photo-noodles.jpg | 354,998 | 330,627 | SSIM 0.9887 | 330,609, SSIM 0.9887 |
+| photo-ship.jpg | 425,112 | 368,007 | SSIM 0.9826 | 367,989, SSIM 0.9826 |
+| photo-squirrel.jpg | 471,723 | 421,286 | SSIM 0.9893 | 421,268, SSIM 0.9893 |
+| photo-temple.jpg | 719,905 | 632,140 | SSIM 0.9822 | 632,122, SSIM 0.9822 |
+| photo-tokyo.jpg | 2,892,656 | 2,057,260 | SSIM 0.9473 | 2,057,242, SSIM 0.9473 |
+| photo-village.jpg | 954,260 | 849,454 | SSIM 0.9831 | 849,436, SSIM 0.9831 |
+| screen-article.png | 125,918 | 119,317 | exact |  |
+| screen-chart.png | 26,875 | 26,321 | exact |  |
+| screen-code.png | 113,729 | 112,074 | exact |  |
+| screen-dark.png | 202,900 | 185,750 | exact |  |
+| screen-form.png | 20,173 | 18,447 | exact |  |
+| screen-icons.png | 76,456 | 71,673 | exact |  |
+| screen-map.png | 105,348 | 103,132 | exact |  |
+| screen-photo-page.png | 670,106 | 655,815 | exact |  |
+| screen-settings.png | 44,685 | 43,557 | exact |  |
+| screen-table.png | 73,201 | 71,455 | exact |  |
