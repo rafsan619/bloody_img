@@ -1,0 +1,27 @@
+namespace palette_try.jpeg
+
+// Lets the Node tests reach the JPEG optimiser. Never shipped.
+
+/// Copies `bytes` to `out` and returns its length, even when it doesn't fit.
+priv fn hand_over(bytes: [u8], mut out: [u8]) -> u32 {
+    if bytes.len() <= out.len() { let _ = std.slice.copy_bytes(mut out, bytes) }
+    bytes.len().to_u32()
+}
+
+/// Saves RGBA pixels with the encoder the app uses. `small_colour` 1 is 4:2:0
+/// and 0 is 4:4:4. Returns the length, or 0 if the encoder won't have it.
+@export("sqt_jpeg")
+pub fn sqt_jpeg(rgba: [u8], w: u32, h: u32, quality: u32, small_colour: u32, mut out: [u8]) -> u32 {
+    let img = image.Image { w, h, pixels: rgba.to_vec() }
+    let made = try {
+        if small_colour == 1 { image.jpeg_encode_420(img, quality)? } else { image.jpeg_encode(img, quality)? }
+    } catch { _ => return 0 }
+    hand_over(made, mut out)
+}
+
+/// Runs `optimise`. Returns the length, or 0 for `.None`.
+@export("sqt_optimise")
+pub fn sqt_optimise(jpeg: [u8], mut out: [u8]) -> u32 {
+    let .Some(made) = squeeze.jpeg_opt.optimise(jpeg) else { return 0 }
+    hand_over(made, mut out)
+}

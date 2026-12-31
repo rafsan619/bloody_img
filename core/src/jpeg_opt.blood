@@ -1,0 +1,254 @@
+namespace squeeze.jpeg_opt
+
+// Our encoder uses the same Huffman tables for every picture. This writes the
+// same symbols again with tables made for this one: smaller, and not one
+// pixel changes. Table numbers are 0 to 3: brightness DC, brightness AC,
+// colour DC, colour AC, in the order the file has them.
+
+/// Codes up to this long are found in one look.
+priv const FAST_BITS: u64 = 11
+/// Keeps every count inside 32 bits. The worst we save is about 196 MB: noise
+/// at quality 100 takes 4.09 bytes a pixel, and 48 megapixels is the limit.
+priv const MAX_BYTES: u64 = 0x1000_0000
+/// `look` moves on by this much at the end of a block.
+priv const BLOCK_END: u32 = 128
+/// One block is at most 1,984 bits, and each look reads 8 bytes. An array's
+/// length has to be a plain number, so this and `STAGE` appear again below.
+priv const PADDING: u64 = 264
+priv const STAGE: u64 = 4096
+
+priv fn has(bytes: [u8], at: u64, want: [u8]) -> bool {
+    at + want.len() <= bytes.len() && std.bytes.eq(bytes[at..at + want.len()], want)
+}
+
+/// Checks the table segment at `at` and returns its end, or 0 if it won't do.
+priv fn table_end(jpeg: [u8], at: u64, id: u8) -> u64 {
+    if !has(jpeg, at, b"\xff\xc4") || at + 21 > jpeg.len() || jpeg[at + 4] != id { return 0 }
+    let code: u64 = 0
+    let total: u64 = 0
+    for len in 1..17u64 {
+        let count = jpeg[at + 4 + len].to_u64()
+        code = code * 2 + count
+        total += count
+        // Too many codes, or one made only of ones.
+        if code >= (1u64 << len) { return 0 }
+    }
+    let end = at + 21 + total
+    if end > jpeg.len() || std.bytes.load_u16_be(jpeg, at + 2).to_u64() != 19 + total { return 0 }
+    for i in at + 21..end {
+        let symbol = jpeg[i]
+        let size = symbol & 15
+        let good = if id < 16 { symbol < 12 } else if size == 0 { symbol == 0 || symbol == 0xf0 } else { size < 11 }
+        if !good { return 0 }
+    }
+    end
+}
+
+/// Finds the code at the top of `v` in the table segment at `at`. Gives the
+/// symbol, the bits it takes with its extra bits (<< 8), and how many places
+/// of the block it fills (<< 16), or 0 if there is no such code.
+@overflow(wrap)
+priv fn look(jpeg: [u8], at: u64, v: u64) -> u32 {
+    let code: u64 = 0
+    let index = at + 21
+    for len in 1..17u64 {
+        let count = jpeg[at + 4 + len].to_u64()
+        let nth = (v >> (64 - len)) - code
+        if nth < count {
+            let symbol = jpeg[index + nth].to_u32()
+            let places = if jpeg[at + 4] < 16 { 1u32 } else if symbol == 0 { BLOCK_END } else { (symbol >> 4) + 1 }
+            return symbol | ((len.to_u32() + (symbol & 15)) << 8) | (places << 16)
+        }
+        index += count
+        code = (code + count) << 1
+    }
+    0
+}
+
+/// Turns the counts in `book` into the codes to write, `code and room for the
+/// extra bits << 5 | total bits`, and adds the table's lengths and symbols to
+/// `dht`. Place 256 stands for the code made only of ones, which JPEG forbids.
+priv fn fit(mut book: [u32], mut dht: Vec<u8>) -> bool {
+    book[256] = 1
+    let .Some(codes) = image.entropy.canonical(book[0..257], 15) else { return false }
+    if codes.single is .Some(_) { return false }
+    let lens = codes.words
+    let longest: u32 = 0
+    let last: u64 = 0
+    for i in 0..257u64 {
+        lens[i] &= 15
+        if lens[i] > longest { longest = lens[i]; last = i }
+    }
+    // The forbidden code must be one of the longest: trade places if it isn't.
+    let own = lens[256]
+    lens[256] = longest
+    if own != longest { lens[last] = own }
+    let start = dht.len()
+    dht.push_bytes([0u8; 16])
+    let code: u32 = 0
+    for len in 1..=longest {
+        for i in 0..256u64 {
+            if lens[i] == len {
+                let size = i.to_u32() & 15
+                book[i] = ((code << size) << 5) | (len + size)
+                dht[start + len.to_u64() - 1] += 1
+                dht.push(i.to_u8())
+                code += 1
+            }
+        }
+        code <<= 1
+    }
+    true
+}
+
+/// Adds coded bytes to the file, with the 0 that must follow every 0xff.
+priv fn stuff(mut out: Vec<u8>, raw: [u8]) {
+    let at: u64 = 0
+    while at < raw.len() {
+        let ff = std.bytes.find_byte(raw, at, raw.len(), 0xff)
+        if ff == raw.len() {
+            out.push_bytes(raw[at..ff])
+            return
+        }
+        out.push_bytes(raw[at..ff + 1])
+        out.push(0)
+        at = ff + 1
+    }
+}
+
+/// Reads every symbol of `data`. The first time it counts them in `book`; the
+/// second time, `write` is set and it adds them to `out` with the new codes.
+/// False if the data is not exactly `units` whole units.
+@overflow(wrap)
+priv fn walk(jpeg: [u8], tables: [u64; 4], fast: [u32], data: [u8], units: u64, luma: u64,
+    mut book: [u32], mut out: Vec<u8>, write: bool) -> bool {
+    let end = (data.len() - PADDING) * 8
+    let stage = [0u8; 4096]
+    let bit: u64 = 0
+    let acc: u64 = 0
+    let used: u64 = 0
+    let pos: u64 = 0
+    for _ in 0..units {
+        for block in 0..luma + 2 {
+            let table = if block < luma { 0u64 } else { 2u64 }
+            let place: u32 = 0
+            while place < 64 {
+                let v = std.bytes.load_u64_be(data, bit >> 3) << (bit & 7)
+                let found = fast[(table << FAST_BITS) | (v >> (64 - FAST_BITS))]
+                if found == 0 {
+                    found = look(jpeg, tables[table], v)
+                    if found == 0 { return false }
+                }
+                let bits = ((found >> 8) & 255).to_u64()
+                let slot = (table << 9) | (found & 255).to_u64()
+                if write {
+                    let entry = book[slot].to_u64()
+                    let extra = (v >> (64 - bits)) & ((1u64 << (found & 15).to_u64()) - 1)
+                    used += entry & 31
+                    acc |= ((entry >> 5) | extra) << (64 - used)
+                    std.bytes.store_u64_be_slice(mut stage, pos, acc)
+                    pos += used >> 3
+                    acc <<= used & 56
+                    used &= 7
+                } else {
+                    book[slot] += 1
+                }
+                bit += bits
+                place += found >> 16
+                table |= 1
+            }
+            if bit > end || (place > 64 && place < BLOCK_END) { return false }
+            if pos > STAGE - PADDING {
+                stuff(mut out, stage[0..pos])
+                pos = 0
+            }
+        }
+    }
+    if write {
+        if used != 0 {
+            stage[pos] = ((acc >> 56) | (255u64 >> used)).to_u8()
+            pos += 1
+        }
+        stuff(mut out, stage[0..pos])
+    }
+    // Only the ones that fill up the last byte may be left.
+    let rest = std.bytes.load_u64_be(data, bit >> 3) << (bit & 7)
+    end - bit < 8 && (rest | (std.u64.MAX >> (end - bit))) == std.u64.MAX
+}
+
+/// Makes a JPEG from Blood's own encoder smaller without changing a pixel.
+/// Gives `.None` for any other file, and a plain copy if nothing is gained.
+/// While it runs it needs about twice the JPEG's size in extra memory.
+pub fn optimise(jpeg: [u8]) -> Option<Vec<u8>> {
+    if jpeg.len() > MAX_BYTES
+        || !has(jpeg, 0, b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00")
+        || !has(jpeg, 20, b"\xff\xdb\x00\x43\x00")
+        || !has(jpeg, 89, b"\xff\xdb\x00\x43\x01")
+        || !has(jpeg, 158, b"\xff\xc0\x00\x11\x08")
+        || !has(jpeg, 167, b"\x03\x01")
+        || !has(jpeg, 170, b"\x00\x02\x11\x01\x03\x11\x01") { return .None }
+    let side: u64 = if jpeg[169] == 0x22 { 16 } else if jpeg[169] == 0x11 { 8 } else { return .None }
+    let h = std.bytes.load_u16_be(jpeg, 163).to_u64()
+    let w = std.bytes.load_u16_be(jpeg, 165).to_u64()
+    if w == 0 || h == 0 { return .None }
+    let units = ((w + side - 1) / side) * ((h + side - 1) / side)
+    let luma = side * side / 64
+
+    let tables = [0u64; 4]
+    let at: u64 = 177
+    for i in 0..4u64 {
+        tables[i] = at
+        at = table_end(jpeg, at, b"\x00\x10\x01\x11"[i])
+        if at == 0 { return .None }
+    }
+    let scan = at + 14
+    if !has(jpeg, at, b"\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00") { return .None }
+    let end = jpeg.len() - 2
+    if end < scan || !has(jpeg, end, b"\xff\xd9") { return .None }
+
+    // The coded data without the 0 after each 0xff.
+    let data: Vec<u8> = Vec.with_capacity_u8(end - scan + PADDING)
+    let from = scan
+    while from < end {
+        let ff = std.bytes.find_byte(jpeg, from, end, 0xff)
+        if ff == end {
+            data.push_bytes(jpeg[from..end])
+            break
+        }
+        if jpeg[ff + 1] != 0 { return .None }
+        data.push_bytes(jpeg[from..ff + 1])
+        from = ff + 2
+    }
+    data.push_bytes([0u8; 264])
+
+    let fast: Vec<u32> = Vec.filled(4u64 << FAST_BITS, 0)
+    for i in 0..4u64 {
+        let slot: u64 = 0
+        while slot < 1u64 << FAST_BITS {
+            let found = look(jpeg, tables[i], slot << (64 - FAST_BITS))
+            let len = (((found >> 8) & 255) - (found & 15)).to_u64()
+            // Codes only get longer from here: `look` finds the rest itself.
+            if len == 0 || len > FAST_BITS { break }
+            for _ in 0..1u64 << (FAST_BITS - len) {
+                fast[(i << FAST_BITS) | slot] = found
+                slot += 1
+            }
+        }
+    }
+    let book: Vec<u32> = Vec.filled(2048, 0)
+    let out: Vec<u8> = Vec.with_capacity_u8(jpeg.len())
+    if !walk(jpeg, tables, fast, data, units, luma, mut book, mut out, false) { return .None }
+    out.push_bytes(jpeg[0..177])
+    for i in 0..4u64 {
+        let start = out.len()
+        out.push_bytes(jpeg[tables[i]..tables[i] + 5])
+        if !fit(mut book.slice_mut(i * 512, i * 512 + 512), mut out) { return .None }
+        let size = out.len() - start - 2
+        out[start + 2] = (size >> 8).to_u8()
+        out[start + 3] = size.to_u8()
+    }
+    out.push_bytes(jpeg[at..scan])
+    if !walk(jpeg, tables, fast, data, units, luma, mut book, mut out, true) { return .None }
+    out.push_bytes(b"\xff\xd9")
+    .Some(if out.len() < jpeg.len() { out } else { jpeg.to_vec() })
+}

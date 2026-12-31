@@ -1,0 +1,310 @@
+namespace squeeze.jpeg_opt
+
+priv enum Look { Noise, Flat, NoisyGradient }
+
+/// A small, repeatable source of numbers for the pictures and the damage.
+@overflow(wrap)
+priv fn next(mut state: u64) -> u32 {
+    state = state * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407
+    (state >> 33).to_u32()
+}
+
+priv fn picture(look: Look, w: u32, h: u32) -> image.Image {
+    let state: u64 = 7
+    let pixels: Vec<u8> = Vec.with_capacity_u8(w.to_u64() * h.to_u64() * 4)
+    for y in 0..h {
+        for x in 0..w {
+            let r = x * 255 / w
+            let g = y * 255 / h
+            let n = next(mut state)
+            let (cr, cg, cb) = match look {
+                .Noise => (n & 255, (n >> 8) & 255, (n >> 16) & 255),
+                .Flat => (200u32, 90u32, 30u32),
+                .NoisyGradient => (r * 7 / 8 + (n & 31), g * 7 / 8 + ((n >> 8) & 31), 100 + ((n >> 16) & 31)),
+            }
+            pixels.push(cr.to_u8())
+            pixels.push(cg.to_u8())
+            pixels.push(cb.to_u8())
+            pixels.push(255)
+        }
+    }
+    image.Image { w, h, pixels }
+}
+
+priv fn save(img: view image.Image, quality: u32, small_colour: bool) -> Vec<u8> {
+    let made: Result<Vec<u8>, image.Error> = try {
+        .Ok(if small_colour { image.jpeg_encode_420(img, quality)? } else { image.jpeg_encode(img, quality)? })
+    } catch { err => .Err(err) }
+    match move made { .Ok(bytes) => bytes, .Err(_) => [] }
+}
+
+priv fn open(bytes: [u8]) -> Vec<u8> {
+    let made: Result<image.Image, image.Error> = try { .Ok(image.decode(bytes, image.Caps.default())?) } catch { err => .Err(err) }
+    match move made { .Ok(img) => img.pixels, .Err(_) => [] }
+}
+
+/// Same pixels, and never bigger.
+priv fn holds_at(img: view image.Image, quality: u32, small_colour: bool) -> bool {
+    let before = save(img, quality, small_colour)
+    let .Some(after) = optimise(before) else { return false }
+    let want = open(before)
+    after.len() <= before.len() && want.len() == img.pixels.len() && std.bytes.eq(open(after), want)
+}
+
+// Node runs every picture, size and quality: see test/core/jpeg_opt.test.ts.
+test "pixels do not change and never bigger: 17x33 noise" { assert holds_at(picture(.Noise, 17, 33), 100, false) }
+
+test "flat picture" {
+    let before = save(picture(.Flat, 32, 32), 80, true)
+    let .Some(after) = optimise(before) else { assert false; return }
+    // Four tables shrink from 348 symbols to a handful.
+    assert after.len() + 300 < before.len()
+    assert std.bytes.eq(open(after), open(before))
+}
+
+/// Builds a table for `counts` and checks it the way a decoder would.
+priv fn table_is_valid(counts: [u32]) -> bool {
+    let book = [0u32; 512]
+    let live: u64 = 0
+    for i in 0..counts.len() {
+        book[i] = counts[i]
+        if counts[i] != 0 { live += 1 }
+    }
+    let dht: Vec<u8> = []
+    if !fit(mut book, mut dht) || dht.len() != 16 + live { return false }
+    let code: u32 = 0
+    let at: u64 = 16
+    let full = false
+    for len in 1..17u32 {
+        for _ in 0..dht[len.to_u64() - 1] {
+            let symbol = dht[at].to_u32()
+            let size = symbol & 15
+            // The entry holds this very code, and no code is made only of ones.
+            if book[symbol] != (((code << size) << 5) | (len + size)) { return false }
+            if code + 1 >= (1u32 << len) { return false }
+            code += 1
+            at += 1
+        }
+        // Nothing is wasted: past the last code, only the one of all ones is left.
+        if at == dht.len() && !full { full = code + 1 == (1u32 << len) }
+        code <<= 1
+    }
+    at == dht.len() && full
+}
+
+test "dummy is not longest" {
+    assert table_is_valid([1, 1, 5])
+    assert table_is_valid([5, 1, 1])
+    assert table_is_valid([9])
+    assert table_is_valid([1, 1, 2, 3, 5, 8, 13, 21, 34, 55])
+}
+
+test "very uneven counts stay within 15 bits" {
+    let counts = [0u32; 40]
+    let a: u32 = 1
+    let b: u32 = 1
+    for i in 0..40u32 {
+        counts[i] = a
+        let c = a + b
+        a = b
+        b = c
+    }
+    assert table_is_valid(counts)
+}
+
+test "its own output is accepted again" {
+    let .Some(once) = optimise(save(picture(.NoisyGradient, 24, 24), 80, true)) else { assert false; return }
+    let .Some(twice) = optimise(once) else { assert false; return }
+    assert std.bytes.eq(once, twice)
+}
+
+test "other files are refused" {
+    let img = picture(.NoisyGradient, 24, 24)
+    let good = save(img, 80, true)
+    assert optimise(good) is .Some(_)
+    // An 8x8 progressive file made by libvips.
+    let progressive = std.enc.hex_decode_vec("ffd8ffdb00430006040506050406060506070706080a100a0a09090a140e0f0c1017141818171416161a1d251f1a1b231c1616202c20232627292a29191f2d302d283025282928ffdb0043010707070a080a130a0a13281a161a2828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828ffc20011080008000803012200021101031101ffc4001500010100000000000000000000000000000004ffc40014010100000000000000000000000000000005ffda000c030100021003100000019c3057ffc40014100100000000000000000000000000000000ffda00080101000105027fffd9") ?? []
+    assert progressive.len() > 200
+    assert optimise(progressive) is .None
+    // Our own layout, but marked progressive.
+    let marked = good.clone()
+    marked[159] = 0xc2
+    assert optimise(marked) is .None
+    let png: Vec<u8> = image.png_encode(img) ?? []
+    assert png.len() > 200
+    assert optimise(png) is .None
+    let empty: Vec<u8> = []
+    assert optimise(empty) is .None
+    for cut in 0..good.len() { assert optimise(good[0..cut]) is .None }
+    // Cut short, then closed properly.
+    let closed = good[0..good.len() - 40].to_vec()
+    closed.push(0xff)
+    closed.push(0xd9)
+    assert optimise(closed) is .None
+    // Something after the end.
+    let longer = good.clone()
+    longer.push(0)
+    assert optimise(longer) is .None
+}
+
+/// A 1x1 full-colour file made by hand. Each table is pairs of code length and
+/// symbol, shortest first. The colour tables have one symbol, 0, with the code
+/// `0`, so each colour block is the bits `00`. The bits are written with the
+/// ones that fill the last byte, and a 0 after every 0xff.
+priv fn craft(dc: [u8], ac: [u8], bits: [u8]) -> Vec<u8> {
+    let out = save(picture(.Flat, 1, 1), 80, false)[0..177].to_vec()
+    let only_zero = [1u8, 0]
+    for id in [0u8, 0x10, 1, 0x11] {
+        let table: [u8] = if id == 0 { dc } else if id == 0x10 { ac } else { only_zero }
+        let n = table.len() / 2
+        out.push_bytes([0xff, 0xc4, 0, (19 + n).to_u8(), id])
+        let start = out.len()
+        out.push_bytes([0u8; 16])
+        for i in 0..n {
+            out[start + table[i * 2].to_u64() - 1] += 1
+            out.push(table[i * 2 + 1])
+        }
+    }
+    out.push_bytes(b"\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00")
+    let byte: u32 = 0
+    let have: u32 = 0
+    for c in bits {
+        if c == 0x20 { continue }
+        byte = (byte << 1) | (if c == 0x31 { 1u32 } else { 0u32 })
+        have += 1
+        if have == 8 {
+            out.push(byte.to_u8())
+            if byte == 255 { out.push(0) }
+            byte = 0
+            have = 0
+        }
+    }
+    if have != 0 { out.push(((byte << (8 - have)) | ((1u32 << (8 - have)) - 1)).to_u8()) }
+    out.push_bytes(b"\xff\xd9")
+    out
+}
+
+test "crafted: the plain file is accepted" {
+    assert optimise(craft([1, 0], [1, 0], b"0 0  00 00")) is .Some(_)
+}
+
+test "crafted: every fixed byte of the header counts" {
+    let good = craft([1, 0], [1, 0], b"0 0  00 00")
+    for at in 0..279u64 {
+        // Not the quality tables, the size, or what is inside a code table.
+        let free = (at >= 25 && at < 89) || (at >= 94 && at < 158) || (at >= 163 && at < 167)
+            || (at >= 177 && at < 265 && (at - 177) % 22 >= 5)
+        if free { continue }
+        let bad = good.clone()
+        bad[at] = bad[at] ^ 1
+        assert optimise(bad) is .None
+    }
+    // No width, then no height.
+    for at in [166u64, 164] {
+        let bad = good.clone()
+        bad[at] = 0
+        assert optimise(bad) is .None
+    }
+}
+
+test "crafted: tables better than ours give the input back" {
+    // Counts of 2, 1 and 1. With the dummy, ours are 2 bits each: one more in all.
+    let file = craft([1, 0], [1, 0x01, 2, 0x12, 3, 0x00], b"0  0 0  0 0  10 00  110  00 00")
+    let .Some(after) = optimise(file) else { assert false; return }
+    assert std.bytes.eq(after, file)
+}
+
+test "crafted: a block past its 64 places" {
+    // Three runs of 16 after the first place, then 15 or 16 more.
+    assert optimise(craft([1, 0], [1, 0xf0, 2, 0xe1], b"0  0 0 0  10 1  00 00")) is .Some(_)
+    assert optimise(craft([1, 0], [1, 0xf0, 2, 0xf1], b"0  0 0 0  10 1  00 00")) is .None
+}
+
+test "crafted: more codes than there is room for" {
+    assert optimise(craft([1, 0, 1, 1, 1, 2], [1, 0], b"0 0  00 00")) is .None
+}
+
+test "crafted: a code made only of ones" {
+    assert optimise(craft([1, 0, 2, 1], [1, 0], b"0 0  00 00")) is .Some(_)
+    assert optimise(craft([1, 0, 1, 1], [1, 0], b"0 0  00 00")) is .None
+    assert optimise(craft([1, 0, 2, 1, 2, 2], [1, 0], b"0 0  00 00")) is .None
+}
+
+test "crafted: symbols that JPEG doesn't allow" {
+    assert optimise(craft([1, 0, 2, 11], [1, 0, 2, 0xfa], b"0 0  00 00")) is .Some(_)
+    assert optimise(craft([1, 0, 2, 12], [1, 0], b"0 0  00 00")) is .None
+    assert optimise(craft([1, 0], [1, 0, 2, 0x0b], b"0 0  00 00")) is .None
+    assert optimise(craft([1, 0], [1, 0, 2, 0x10], b"0 0  00 00")) is .None
+}
+
+test "crafted: a marker inside the scan" {
+    // The second byte is 0xff.
+    let file = craft([5, 11], [1, 0], b"00000 11111111111  0  00 00")
+    assert optimise(file) is .Some(_)
+    let zero = file.len() - 4
+    assert file[zero - 1] == 0xff && file[zero] == 0
+    file[zero] = 0xd0
+    assert optimise(file) is .None
+}
+
+test "crafted: a code that isn't in the table" {
+    // The last block's second code is 1, but its table only has 0.
+    assert optimise(craft([1, 0], [1, 0], b"0 0  00 01")) is .None
+}
+
+test "crafted: a scan too short for the size it claims" {
+    // Four blocks fill the byte, so reading on would find more zeros.
+    let file = craft([1, 0], [1, 0], b"0 0  00 00  0 0")
+    // 2,000 by 2,000: far more blocks than that.
+    for at in [163u64, 165] {
+        file[at] = 7
+        file[at + 1] = 0xd0
+    }
+    assert optimise(file) is .None
+}
+
+test "crafted: no end marker" {
+    let good = craft([1, 0], [1, 0], b"0 0  00 00")
+    for back in [1u64, 2] {
+        let bad = good.clone()
+        bad[good.len() - back] = 0xd8
+        assert optimise(bad) is .None
+    }
+}
+
+test "crafted: something after the last block" {
+    // A whole byte of ones too many, then padding that isn't ones.
+    assert optimise(craft([1, 0], [1, 0], b"0 0  00 00  11  11111111")) is .None
+    assert optimise(craft([1, 0], [1, 0], b"0 0  00 00  01")) is .None
+    assert optimise(craft([1, 0], [1, 0], b"0 0  00 00  10")) is .None
+}
+
+test "random bytes never trap" (seed: u64) {
+    let state = seed
+    for _ in 0..40u32 {
+        let bytes: Vec<u8> = []
+        for _ in 0..next(mut state) % 900 { bytes.push(next(mut state).to_u8()) }
+        assert optimise(bytes) is .None
+    }
+}
+
+test "damaged files never trap" (seed: u64) {
+    let state = seed + 100
+    let good = save(picture(.NoisyGradient, 16, 16), 90, seed % 2 == 0)
+    let refused: u32 = 0
+    let accepted: u32 = 0
+    for round in 0..4u32 {
+        let bad = good.clone()
+        for _ in 0..1 + next(mut state) % 3 {
+            // Half of the hits land in the size and the code tables.
+            let span = if round % 2 == 0 { 460u64 } else { 0u64 }
+            let at = if span != 0 { 158 + next(mut state).to_u64() % span } else { next(mut state).to_u64() % bad.len() }
+            bad[at] = next(mut state).to_u8()
+        }
+        match optimise(bad) {
+            .Some(after) => { assert after.len() <= bad.len(); accepted += 1 },
+            .None => { refused += 1 },
+        }
+    }
+    assert refused + accepted == 4
+}
