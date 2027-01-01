@@ -12,8 +12,9 @@ test.beforeEach(({ page }) => {
   const seen: string[] = [];
   problems.set(page, seen);
   page.on('pageerror', (e) => seen.push(String(e)));
-  // WebKit's test build sometimes reports a made-up file as unreadable, with no effect on the page.
-  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|NotReadableError: The I\/O/.test(m.text()) && !m.location().url.includes('favicon')) seen.push(m.text()); });
+  // WebKit complains about these tests' files, which are tiny pictures filled up with zeros. The page is not affected.
+  const aboutFiles = /NotReadableError: The I\/O|Too much data buffered|^Cannot load blob:/;
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('favicon') && !aboutFiles.test(m.text()) && !m.location().url.includes('favicon')) seen.push(m.text()); });
 });
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 
