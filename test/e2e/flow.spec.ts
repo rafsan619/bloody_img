@@ -12,7 +12,7 @@ type Drop = { name: string; from?: string; text?: string };
 
 async function open(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();
+  await expect(page.locator('.app.ready')).toBeVisible();
 }
 
 async function drop(page: Page, files: Drop[]): Promise<void> {
@@ -49,6 +49,8 @@ function unzip(b: Buffer): Map<string, Buffer> {
   }
   return out;
 }
+
+test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
 let codec: Codec;
 test.beforeAll(async () => { codec = await Codec.create(await WebAssembly.compile(readFileSync('build/release.wasm'))); });
@@ -308,6 +310,19 @@ test('pictures dropped while it loads wait their turn', async ({ page }) => {
   await expect(page.locator('.invite')).toHaveText('Getting ready');
   letGo();
   await expect(row(page, 'early.png')).toContainText('% less');
+});
+
+test('pictures can be chosen before the page has finished loading', async ({ page }) => {
+  let letGo = () => {};
+  const held = new Promise<void>((r) => { letGo = r; });
+  await page.route('**/*.wasm', async (r) => { await held; await r.continue(); });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();
+  await page.locator('input[type=file]').setInputFiles('test/corpus/screen-chart.png');
+  await expect(page.locator('.invite')).toHaveText('Getting ready');
+  expect(page.workers()).toHaveLength(0);
+  letGo();
+  await expect(row(page, 'screen-chart.png')).toContainText('% less');
 });
 
 test('501 pictures on a computer', async ({ page }) => {

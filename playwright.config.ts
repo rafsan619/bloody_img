@@ -5,7 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testMatch: ['test/ui/**/*.spec.ts', 'test/e2e/**/*.spec.ts'],
   // Stored files would answer in place of the ones a test serves.
-  use: { baseURL: 'http://localhost:4173', serviceWorkers: 'block' },
+  // And tests that measure things would catch them halfway. Those about motion, and
+  // the whole flow from drop to download, switch it back on.
+  use: { baseURL: 'http://localhost:4173', serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } },
   webServer: { command: 'npx vite preview --port 4173 --strictPort', url: 'http://localhost:4173', reuseExistingServer: true },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

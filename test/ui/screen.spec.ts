@@ -122,7 +122,7 @@ test.describe('fonts', () => {
     await page.goto('/test/ui/screen.html', { waitUntil: 'commit' });   // "load" would wait for the fonts
     const choose = page.getByRole('button', { name: 'Choose' });
     await expect(choose).toBeVisible();
-    await expect(choose).toBeDisabled();
+    await expect(page.locator('.app.ready')).toHaveCount(0);
     await expect(page.locator('.invite')).toHaveText('Drop pictures or folders here');
 
     // A real drop: the browser empties it as soon as the event is over.
@@ -142,7 +142,7 @@ test.describe('fonts', () => {
 
     const asked: string[] = [];
     letGo();
-    await expect(choose).toBeEnabled();
+    await expect(page.locator('.app.ready')).toBeVisible();
     page.on('request', (r) => { if (!r.url().startsWith('blob:')) asked.push(r.url()); });
     await expect(page.locator('.name')).toHaveText(['Łódź.png', 'trip/inside.png', 'pasted.png']);
     await expect(page.getByRole('button', { name: /^Save .*\.png$/ })).toHaveCount(3);
@@ -158,7 +158,7 @@ test.describe('fonts', () => {
     await page.unroute('**/*.woff2');
     await page.route('**/*.woff2', () => {});   // no answer at all
     await page.goto('/test/ui/screen.html', { waitUntil: 'commit' });
-    await expect(page.getByRole('button', { name: 'Choose' })).toBeEnabled({ timeout: 4500 });
+    await expect(page.locator('.app.ready')).toBeVisible({ timeout: 4500 });
     problems.get(page)!.length = 0;   // the aborted downloads
   });
 
@@ -267,6 +267,7 @@ test.describe('the squeeze', () => {
   });
 
   test('the new size starts wide and narrows', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page);
     // Note every width the new size passes through.
     await page.evaluate(() => {

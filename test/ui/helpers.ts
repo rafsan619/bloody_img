@@ -7,7 +7,7 @@ const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M
 
 export async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/test/ui/screen.html${query}`);
-  await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();   // off until the fonts are in
+  await expect(page.locator('.app.ready')).toBeVisible();
 }
 
 /** Drops made-up files on the page. Each is a tiny real PNG, padded to `size`. */

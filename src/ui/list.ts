@@ -66,8 +66,14 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     b.addEventListener('click', () => onClick(b));
     return b;
   };
+  let saidSaved: ReturnType<typeof setTimeout> | undefined;
   const compare = button('Compare', (b) => actions.compare(row, b));
-  const save = button('Save', (b) => actions.save(row, b));
+  const save = button('Save', (b) => {
+    actions.save(row, b);
+    b.textContent = 'Saved';
+    clearTimeout(saidSaved);
+    saidSaved = setTimeout(() => { b.textContent = 'Save'; }, 1600);
+  });
   const cancel = button('Cancel', (b) => actions.cancel(row, b));
   const retry = button('Try again', (b) => actions.retry(row, b));
   const ask = button('Why', () => {
@@ -114,6 +120,7 @@ export function createRowView(row: Row, device: { phone: boolean; limits: Limits
     status.hidden = !text;
     status.classList.toggle('warn', warn);
 
+    li.classList.toggle('running', state === 'working' && row.stage !== null);
     save.hidden = busy || state !== 'done';
     compare.hidden = save.hidden || kept;   // a kept picture has no "after"
     cancel.hidden = !busy;

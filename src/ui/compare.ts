@@ -39,10 +39,10 @@ export function openCompare(before: Blob, after: Blob, name: string, opener: HTM
   }
 
   // The divider follows what can be seen, so it never scrolls out of view.
-  function placeDivider(): void {
+  function placeDivider(at = slider.valueAsNumber): void {
     const { left: start, width } = pair.getBoundingClientRect();
     const [left, right] = seen();
-    const cut = left - start + ((right - left) * slider.valueAsNumber) / 100;
+    const cut = left - start + ((right - left) * at) / 100;
     original.style.clipPath = `inset(0 ${width - cut}px 0 0)`;
     line.style.left = `${cut}px`;
   }
@@ -65,14 +65,27 @@ export function openCompare(before: Blob, after: Blob, name: string, opener: HTM
     pair.style.width = `${Math.max(least, w * scale)}px`;
     pair.style.height = `${Math.max(least, h * scale)}px`;
     placeDivider();
+    if (first) sweep();
+    first = false;
+  }
+
+  /** Opens with the divider moving in from the side, which shows what it is for. */
+  let first = true;
+  function sweep(): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    placeDivider(96);
+    pair.getBoundingClientRect();   // so the browser starts from there
+    pair.classList.add('sweep');
+    placeDivider();
+    setTimeout(() => pair.classList.remove('sweep'), 650);
   }
 
   original.addEventListener('load', layOut);
   for (const img of [original, result]) {
     img.addEventListener('error', () => stage.replaceChildren(el('p', { className: 'notice', textContent: "This browser can't show this picture. You can still save it." })));
   }
-  slider.addEventListener('input', placeDivider);
-  stage.addEventListener('scroll', placeDivider);
+  slider.addEventListener('input', () => { pair.classList.remove('sweep'); placeDivider(); });
+  stage.addEventListener('scroll', () => placeDivider());
   fit.addEventListener('click', () => { fitted = true; layOut(); });
   full.addEventListener('click', () => { fitted = false; layOut(); });
 
@@ -84,6 +97,7 @@ export function openCompare(before: Blob, after: Blob, name: string, opener: HTM
   };
   pair.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (!fitted && e.pointerType !== 'mouse')) return;
+    pair.classList.remove('sweep');
     pair.setPointerCapture(e.pointerId);
     follow(e);
   });

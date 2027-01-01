@@ -10,7 +10,7 @@ test.afterEach(() => site.close());
 
 async function open(page: Page, url = site.url): Promise<void> {
   await page.goto(url);
-  await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();
+  await expect(page.locator('.app.ready')).toBeVisible();
 }
 
 async function drop(page: Page, names: string[]): Promise<void> {
@@ -130,7 +130,7 @@ test.describe('offline', () => {
     await open(page);
     await stored(page);
     await page.reload();   // from now on the stored files answer
-    await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();
+    await expect(page.locator('.app.ready')).toBeVisible();
     const update = page.getByRole('button', { name: 'Reload' });
     await expect(update).toBeHidden();
 
@@ -141,7 +141,7 @@ test.describe('offline', () => {
     await expect(page.getByRole('listitem')).toHaveCount(1);   // it did not reload by itself
 
     await Promise.all([page.waitForEvent('load'), update.click()]);
-    await expect(page.getByRole('button', { name: /^Choose/ })).toBeEnabled();
+    await expect(page.locator('.app.ready')).toBeVisible();
     await expect(page.locator('.update')).toBeHidden();
     expect(await page.evaluate(() => caches.keys())).toEqual(['squeeze-fffffffffffffff1']);
   });

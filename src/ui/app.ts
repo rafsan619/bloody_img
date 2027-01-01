@@ -8,6 +8,7 @@ import { collectFiles, type Incoming } from './intake.ts';
 import { canRerun, createRowView, isBusy, isReady, type Finished, type Row, type RowView } from './list.ts';
 import { saveOne, saveZip } from './save.ts';
 import { createSettings, sameSettings } from './settings.ts';
+import { arrive, rearrange, squeezeName } from './motion.ts';
 import { Thumbs } from './thumbs.ts';
 
 export { message, widthFor } from './copy.ts';
@@ -107,11 +108,12 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   const update = el('p', { className: 'update', hidden: true });
 
   const letters = [...'Squeeze'].map((c) => el('span', { textContent: c }));
+  const mark = el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters);
   root.classList.add('app');
   root.classList.toggle('phone', engine.phone);
   root.replaceChildren(
     el('header', { className: 'head' },
-      el('h1', { attrs: { 'aria-label': 'Squeeze' } }, el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters)),
+      el('h1', { attrs: { 'aria-label': 'Squeeze' } }, mark),
       button('Settings', openSheet, 'open-settings'),
       el('p', { className: 'private' }, 'Your pictures stay on this device', howToCheck)),
     update,
@@ -136,8 +138,9 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
 
   // ---- Taking files in
 
-  choose.disabled = true;
+  // Pictures can be chosen from the first moment. They wait, unread, until all is ready.
   let failure = '';   // why the page can't work, once that is known
+  let loaded = false;
   const gettingReady = () => {
     invite.textContent = 'Getting ready';
     invite.hidden = false;
@@ -146,20 +149,24 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   const slow = setTimeout(gettingReady, SLOW_MS);
   const ready = Promise.all([fontsReady(), engine.ready]).then(() => {
     void lock().then((yes) => { locked = yes; });
-    choose.disabled = false;
+    loaded = true;
+    root.classList.add('ready');
+    squeezeName(mark);
     invite.textContent = INVITE;
     invite.hidden = engine.phone;
     return true;
   }, () => {
     invite.hidden = true;
+    choose.disabled = true;
     failure = typeof WebAssembly === 'undefined' ? TOO_OLD : COULD_NOT_LOAD;
     tell(failure);
     return false;
   }).finally(() => clearTimeout(slow));
 
   picker.addEventListener('change', () => {
-    addFiles([...picker.files!].map((file) => ({ path: file.name, file })));
+    const files = [...picker.files!].map((file) => ({ path: file.name, file }));
     picker.value = '';   // so choosing the same file again still counts
+    void addWhenReady(files);
   });
 
   // The whole window takes drops: a near miss must not open the file instead.
@@ -179,10 +186,22 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   async function takeFrom(dt: DataTransfer): Promise<void> {
     const folders = [...dt.items].some((i) => i.kind === 'file');
     const files = await collectFiles(dt);   // first: the browser empties a drop once its event is over
-    if (files.length && choose.disabled && !failure) gettingReady();
-    if (!(await ready)) return tell(failure);
-    if (files.length) addFiles(files);
+    if (files.length) await addWhenReady(files);
     else if (folders) tell('Nothing in there to open. Drop pictures, or a folder of pictures.');
+  }
+
+  /**
+   * Puts every row on the page that isn't there yet, in order. A change that
+   * glides is made a moment later, and more pictures may have come by then.
+   */
+  function placeRows(): void {
+    list.append(...[...rows.values()].map((r) => r.view.li).filter((li) => !li.isConnected));
+  }
+
+  async function addWhenReady(files: Incoming[]): Promise<void> {
+    if (!loaded && !failure) gettingReady();
+    if (await ready) addFiles(files);
+    else tell(failure);
   }
 
   function addFiles(files: Incoming[]): void {
@@ -200,9 +219,10 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
       thumbs.watch(view.mount, file, view.img);
       return full;
     });
-    list.append(...added.map((r) => r.view.li));
     if (added.length) announced = false;
-    refresh();
+    const lis = added.map((r) => r.view.li);
+    rearrange(rows.size === added.length, () => { placeRows(); refresh(); });
+    arrive(lis);
     for (const row of added) engine.add(row.id, row.file, row.settings);
   }
 
@@ -274,11 +294,10 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     for (const row of rows.values()) if (row.state === 'working') engine.cancel(row.id);
     rows.clear();
     thumbs.clear();
-    list.replaceChildren();
     announced = true;
     engine.rest();
     tell('');
-    refresh();
+    rearrange(true, () => { list.replaceChildren(); placeRows(); refresh(); });
     choose.focus();
   }
 
@@ -317,12 +336,15 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     if (rows.size) foot.prepend(notice);
     else drop.after(notice);
     foot.hidden = rows.size === 0;
+    foot.style.setProperty('--done', String(rows.size ? 1 - busy / rows.size : 0));
+    foot.classList.toggle('busy', busy > 0);
     total.textContent = busy ? `${rows.size - busy} of ${rows.size} finished` : totalText(tally);
     failed.textContent = busy ? '' : failedText(tally.failed);
     saveAll.disabled = busy > 0 || tally.done === 0 || zipping;
     if (!busy && !announced) {
       announced = true;
       say(spokenText(tally));
+      if (tally.done) squeezeName(mark);
     }
   }
 
