@@ -37,4 +37,7 @@ export async function heard(page: Page): Promise<string[]> {
   return nodes.filter((n) => !n.ignored).map((n) => String(n.name?.value ?? ''));
 }
 
+/** Safari's Tab skips buttons unless Option is held, or a setting is changed. */
+export const tabKey = (browserName: string) => (browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+
 export const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });

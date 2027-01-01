@@ -105,6 +105,15 @@ test('the divider in Compare ends where the slider is', async ({ page }) => {
   await expect.poll(off).toBeLessThan(1);
 });
 
+test('a click counts while the page is still gliding', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page);
+  const at = (await page.getByRole('button', { name: 'How to check' }).boundingBox())!;
+  await drop(page, [{ name: 'a.png' }]);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('Save says that it did', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'a.png' }]);

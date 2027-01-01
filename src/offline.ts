@@ -11,6 +11,8 @@ export async function keepOffline(onUpdate: (reload: () => void) => void): Promi
       // The very first version has nothing to replace.
       if (next.state !== 'installed' || !kept.active) return;
       onUpdate(() => {
+        // Another tab may have switched already.
+        if (next.state !== 'installed') return location.reload();
         next.addEventListener('statechange', () => { if (next.state === 'activated') location.reload(); });
         next.postMessage('use');
       });

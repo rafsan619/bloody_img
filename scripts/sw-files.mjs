@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Settings for the host, the worker itself, and pages that only tests use. */
-const SKIP = /^(_headers|sw\.js|test\/)/;
+/** Settings for the host, the worker itself, and pages that are not part of the app. */
+const SKIP = /^(_headers|404\.html|sw\.js|test\/)/;
 
 export function writeServiceWorker(dist) {
   const files = readdirSync(dist, { recursive: true, withFileTypes: true })
@@ -16,11 +16,15 @@ export function writeServiceWorker(dist) {
   const path = join(dist, 'sw.js');
   const sw = readFileSync(path, 'utf8');
   const hash = createHash('sha256').update(sw);
-  for (const f of files) hash.update(f).update(readFileSync(join(dist, f)));
-  const list = files.map((f) => (f === 'index.html' ? './' : f));
+  const list = {};
+  for (const f of files) {
+    const bytes = readFileSync(join(dist, f));
+    hash.update(f).update(bytes);
+    list[f === 'index.html' ? './' : f] = `sha256-${createHash('sha256').update(bytes).digest('base64')}`;
+  }
   const filled = sw
     .replace("const VERSION = '';", `const VERSION = '${hash.digest('hex').slice(0, 16)}';`)
-    .replace('const FILES = [];', `const FILES = ${JSON.stringify(list)};`);
-  if (filled.includes("VERSION = ''") || filled.includes('FILES = []')) throw new Error('sw.js has no place for its files');
+    .replace('const FILES = {};', `const FILES = ${JSON.stringify(list)};`);
+  if (filled.includes("VERSION = ''") || filled.includes('FILES = {}')) throw new Error('sw.js has no place for its files');
   writeFileSync(path, filled);
 }

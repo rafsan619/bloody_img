@@ -5,7 +5,6 @@ Automatic checks cover Chromium, Firefox and WebKit on computers. These need a p
 ## Decide
 
 - [ ] The final name, and that it is free to use
-- [ ] A licence for our own code
 - [ ] Where it will live. Cloudflare Pages can send the security headers in `public/_headers`. GitHub Pages can't, and relies on the copy of the policy inside the page.
 
 ## Real devices
@@ -33,5 +32,9 @@ Automatic checks cover Chromium, Firefox and WebKit on computers. These need a p
 
 - [ ] The last run of `check` on `main` passed
 - [ ] The published files are the `site` artifact from that run
-- [ ] After publishing: the browser's console shows no errors, and the `.wasm` file is served without being changed
+- [ ] After publishing: the browser's console shows only the two notes about a blocked `data:` address, which is the page testing its own lock, and the `.wasm` file is served without being changed
 - [ ] After publishing: publish once more and see "New version ready"
+
+## If a broken version is ever published
+
+Publish [emergency/sw.js](emergency/sw.js) in place of the site's `sw.js`, and leave the rest. Everyone who opens or reloads the page gets a clean start. After a day or two, publish a good version as usual.

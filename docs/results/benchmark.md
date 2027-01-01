@@ -11,7 +11,7 @@ The numbers behind the README. Measured at quality 80 on Windows 11, Ryzen 5 350
 
 The second row is six modules: `mozjpeg_enc` and `mozjpeg_dec` from @jsquash/jpeg 1.6.1, @jsquash/png 3.1.2, @jsquash/oxipng 2.3.0, `webp_enc` from @jsquash/webp 1.6.0, and Squoosh's `imagequant` (commit e8d35e0). It leaves out opening WebP, which Squeeze includes. On the other hand, those modules save stronger JPEG and lossy WebP, which Squeeze can't. So this is not a like-for-like comparison, and it says nothing about Blood against C, C++ or Rust in general.
 
-The whole site, with fonts, is about 430 KB to download.
+The whole site, with fonts, is about 440 KB to download.
 
 ## PNG against sharp
 
@@ -28,9 +28,9 @@ With the settings first planned for this comparison, ours came out 18% smaller. 
 
 ## Photos against MozJPEG
 
-Ten photos, 1,280 pixels on the longest side, MozJPEG's quality lowered until its SSIM is no lower than ours: ours are 0.1% larger in total, from 4.8% smaller to 4.8% larger. SSIM sees only brightness. In three photos checked separately, MozJPEG kept colour 1 to 2 dB better at the same size.
+Ten photos, 1,280 pixels on the longest side, MozJPEG's quality lowered until its SSIM is no lower than ours: ours are 0.1% larger in total, from 4.8% smaller to 4.8% larger. SSIM sees only brightness. In [three photos checked separately](photo-details.md), MozJPEG kept colour 1.4 to 2.3 dB better at about the same size.
 
-Squeeze's own JPEG step matches libjpeg-turbo's pixels exactly and makes the files 1 to 6% smaller by fitting the code tables to each picture.
+Squeeze's own JPEG step matches libjpeg-turbo's pixels exactly and makes the files [1.1 to 5.6%](photo-details.md) smaller by fitting the code tables to each picture.
 
 ## Speed
 

@@ -141,7 +141,7 @@ ${n(bytes.length)} bytes raw, **${n(gz)} after gzip**, ${n(br)} after Brotli. Th
 
 ## Photos: JPEG against MozJPEG
 
-Both save the same picture, 1,280 pixels on its longest side, and MozJPEG's quality is lowered until its SSIM is no lower than ours. In total ours are ${pct(sum(jpegs, (r) => r.ours), sum(jpegs, (r) => r.moz.size))}. SSIM sees only brightness, though: in three photos checked separately, MozJPEG kept colour 1 to 2 dB better at the same size. So ours are close, not equal.
+Both save the same picture, 1,280 pixels on its longest side, and MozJPEG's quality is lowered until its SSIM is no lower than ours. In total ours are ${pct(sum(jpegs, (r) => r.ours), sum(jpegs, (r) => r.moz.size))}. SSIM sees only brightness, though: in [three photos checked separately](photo-details.md), MozJPEG kept colour 1.4 to 2.3 dB better at about the same size. So ours are close, not equal.
 
 | File | Ours | MozJPEG | Ours against it |
 |---|---:|---:|---:|

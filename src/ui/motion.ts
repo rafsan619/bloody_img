@@ -21,10 +21,17 @@ export function arrive(rows: HTMLElement[]): void {
     { duration: 320, delay: i * 30, fill: 'backwards', easing: 'cubic-bezier(.2, .8, .3, 1)' }));
 }
 
-/** Changes the page's layout. A `big` change glides, where the browser can do that. */
-export function rearrange(big: boolean, change: () => void): void {
-  if (!big || calm.matches || !document.startViewTransition || document.hidden) return change();
-  // Skipped when another one starts. The change itself is made all the same.
-  const { ready, finished } = document.startViewTransition(change);
-  for (const end of [ready, finished]) end.catch(() => {});
+/**
+ * Makes a change to the page at once, and lets `box` glide from its old height
+ * to its new one. Not a view transition: those pause the page while they get
+ * ready, and a click in that moment is lost.
+ */
+export function rearrange(box: HTMLElement, change: () => void): void {
+  const before = box.offsetHeight;
+  change();
+  const after = box.offsetHeight;
+  if (calm.matches || before === after) return;
+  const [from, to] = [before, after].map((h) => ({ height: `${h}px`, overflow: 'hidden' }));
+  box.animate([from!, to!], { duration: 300, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+  box.firstElementChild?.animate([{ opacity: 0.2 }, {}], { duration: 300 });
 }

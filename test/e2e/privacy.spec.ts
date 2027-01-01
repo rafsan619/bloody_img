@@ -66,6 +66,22 @@ for (const [where, headers] of [['only the page’s own policy', false], ['a hos
         await new Promise((done) => { img.onload = img.onerror = done; img.src = `${url}?img`; });
         navigator.sendBeacon?.(`${url}?beacon`, 'x');
         try { new WebSocket(url.replace('http', 'ws')); } catch {}
+        new EventSource(`${url}?events`);
+        import(/* @vite-ignore */ `${url}?import`).catch(() => {});
+        for (const [tag, set] of [
+          ['script', { src: '?script' }], ['iframe', { src: '?frame' }], ['video', { src: '?video' }], ['embed', { src: '?embed' }],
+          ['link', { rel: 'stylesheet', href: '?style' }], ['link', { rel: 'prefetch', href: '?prefetch' }], ['link', { rel: 'modulepreload', href: '?module' }],
+          ['link', { rel: 'preload', as: 'script', href: '?preload' }], ['link', { rel: 'icon', href: '?icon' }],
+        ] as const) {
+          const e = Object.assign(document.createElement(tag), set) as unknown as Record<string, string>;
+          const at = 'src' in set ? 'src' : 'href';
+          e[at] = url + (set as unknown as Record<string, string>)[at];
+          document.head.append(e as unknown as Node);
+        }
+        try { new Worker(`${url}?worker`).onerror = (e) => e.preventDefault(); } catch {}
+        // A worker of someone else's making, from data that is already here.
+        const nested = new Blob([`try { importScripts('${url}?inside') } catch {} fetch('${url}?insidefetch').catch(() => {})`]);
+        try { new Worker(URL.createObjectURL(nested)); } catch {}
         await new Promise((done) => setTimeout(done, 300));
       }, url);
       expect(site.seen).toEqual([]);
@@ -80,7 +96,7 @@ test('How to check says only what is true', async ({ page }) => {
   await button.click();
   const dialog = page.getByRole('dialog', { name: 'Your pictures stay on this device' });
   await expect(dialog).toContainText('Turn on airplane mode');
-  await expect(dialog).toContainText('it blocked its own connections before taking any picture');
+  await expect(dialog).toContainText('blocked itself from uploading, downloading or loading anything more');
   await expect(dialog).toContainText('extensions');
   await expect(dialog).not.toContainText(/impossible|guarantee|never leak/i);
   const [licences] = await Promise.all([page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Licences' }).click()]);
@@ -103,7 +119,7 @@ test('works in a subfolder, as on GitHub Pages', async ({ page }) => {
 test('every file the page needs is stored, and nothing else', async () => {
   site = await serve();
   const sw = readFileSync('dist/sw.js', 'utf8');
-  const files: string[] = JSON.parse(sw.match(/const FILES = (\[[^\]]*\])/)![1]!);
+  const files: string[] = Object.keys(JSON.parse(sw.match(/const FILES = (\{[^}]*\})/)![1]!));
   expect(sw).toMatch(/const VERSION = '[0-9a-f]{16}'/);
   expect(files).toContain('./');
   for (const f of files) expect(existsSync(`dist/${f === './' ? 'index.html' : f}`), f).toBe(true);
@@ -136,13 +152,93 @@ test.describe('offline', () => {
 
     site.swap.set('sw.js', readFileSync('dist/sw.js', 'utf8').replace(/const VERSION = '[0-9a-f]+'/, "const VERSION = 'fffffffffffffff1'"));
     await drop(page, ['screen-chart.png']);
-    await page.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update()));
+    await page.reload();   // a page that is locked can't look for one itself: the browser does, on opening
     await expect(page.locator('.update')).toBeVisible();
+    await drop(page, ['screen-chart.png']);
+    await page.waitForTimeout(500);
     await expect(page.getByRole('listitem')).toHaveCount(1);   // it did not reload by itself
+    expect((await page.evaluate(() => caches.keys())).length).toBe(2);   // and the old one still answers
 
     await Promise.all([page.waitForEvent('load'), update.click()]);
     await expect(page.locator('.app.ready')).toBeVisible();
     await expect(page.locator('.update')).toBeHidden();
-    expect(await page.evaluate(() => caches.keys())).toEqual(['squeeze-fffffffffffffff1']);
+    expect(await page.evaluate(() => caches.keys())).toEqual(['squeeze / fffffffffffffff1']);
+  });
+
+  test('Reload works in a second tab as well', async ({ page, context }) => {
+    site = await serve();
+    await open(page);
+    await stored(page);
+    site.swap.set('sw.js', readFileSync('dist/sw.js', 'utf8').replace(/const VERSION = '[0-9a-f]+'/, "const VERSION = 'fffffffffffffff1'"));
+    const other = await context.newPage();
+    for (const p of [page, other]) { await open(p); await expect(p.locator('.update')).toBeVisible(); }
+    for (const p of [page, other]) {
+      await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Reload' }).click()]);
+      await expect(p.locator('.app.ready')).toBeVisible();
+    }
+  });
+
+  test('a half-finished upload is never stored', async ({ page }) => {
+    site = await serve();
+    await open(page);
+    await stored(page);
+    // The new version's list is up, but one of its files is still something else.
+    const sw = readFileSync('dist/sw.js', 'utf8');
+    site.swap.set('sw.js', sw.replace(/const VERSION = '[0-9a-f]+'/, "const VERSION = 'fffffffffffffff2'"));
+    site.swap.set('icon.svg', '<!doctype html><title>Not found</title>');
+    await open(page);
+    await page.waitForTimeout(1000);
+    await expect(page.locator('.update')).toBeHidden();
+    await site.close();
+    await open(page);   // the old version still opens, with nobody there
+  });
+
+  test('comes back when the browser has cleared what was kept', async ({ page }) => {
+    site = await serve();
+    await open(page);
+    await stored(page);
+    await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+    await open(page);
+  });
+
+  test('two copies on one address leave each other alone', async ({ page }) => {
+    site = await serve({ folder: '/one/' });
+    await open(page);
+    await stored(page);
+    await page.evaluate(() => caches.open('squeeze /two/ 1'));
+    site.swap.set('sw.js', readFileSync('dist/sw.js', 'utf8').replace(/const VERSION = '[0-9a-f]+'/, "const VERSION = 'fffffffffffffff3'"));
+    await open(page);
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()]);
+    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['squeeze /two/ 1', 'squeeze /one/ fffffffffffffff3']);
+  });
+
+  test('the emergency file gets people out of a broken version', async ({ page }) => {
+    site = await serve();
+    await open(page);
+    await stored(page);
+    // What is kept is broken: the page's script is gone from it.
+    await page.evaluate(async () => {
+      const store = await caches.open((await caches.keys())[0]!);
+      for (const r of await store.keys()) if (r.url.endsWith('.js')) await store.put(r, new Response('throw 1', { headers: { 'Content-Type': 'text/javascript' } }));
+    });
+    await page.reload();
+    await page.waitForTimeout(500);
+    await expect(page.locator('.app.ready')).toHaveCount(0);
+    site.swap.set('sw.js', readFileSync('docs/emergency/sw.js', 'utf8'));
+    await page.reload();
+    await expect(page.locator('.app.ready')).toBeVisible();
+  });
+
+  test('the licences open, and nothing unknown is asked for', async ({ page }) => {
+    site = await serve();
+    await open(page);
+    await stored(page);
+    await open(page);
+    await page.getByRole('button', { name: 'How to check' }).click();
+    const [licences] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Licences' }).click()]);
+    await expect(licences.locator('body')).toContainText('SIL OPEN FONT LICENSE');
+    site.seen.length = 0;
+    await licences.evaluate(() => fetch('/unknown?data').catch(() => {}));
+    expect(site.seen).toEqual([]);
   });
 });

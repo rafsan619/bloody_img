@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import type { FailCode, FailDetail, Note } from '../../src/engine/types.ts';
 import { formatSize, message, noteText, savedText, widthFor } from '../../src/ui/copy.ts';
-import { drop, heard, open, row } from './helpers.ts';
+import { drop, heard, open, row, tabKey } from './helpers.ts';
 
 // Anything the security policy blocks, or any script error, fails the test.
 const problems = new WeakMap<Page, string[]>();
@@ -399,7 +399,8 @@ test.describe('rows', () => {
     await open(page);
     await drop(page, [{ name: 'trip.png', plan: { hold: 'resizing' } }, { name: 'ok.png' }]);
     await expect(row(page, 'trip.png').locator('.status')).toHaveText('Resizing');
-    await page.getByRole('button', { name: 'Cancel trip.png' }).click();
+    await page.getByRole('button', { name: 'Cancel trip.png' }).focus();
+    await page.keyboard.press('Enter');
     await expect(row(page, 'trip.png').locator('.status')).toHaveText('Cancelled.');
     expect((await calls(page)).cancelled).toEqual(['trip.png']);
     await expect(page.getByRole('button', { name: 'Try again trip.png' })).toBeFocused();
@@ -575,7 +576,7 @@ test.describe('rows', () => {
 });
 
 test.describe('for everyone', () => {
-  test('the whole flow works from the keyboard', async ({ page }) => {
+  test('the whole flow works from the keyboard', async ({ page, browserName }) => {
     await open(page);
     await page.evaluate(() => {
       document.addEventListener('click', (e) => {
@@ -585,7 +586,7 @@ test.describe('for everyone', () => {
     });
     const tabTo = async (name: string) => {
       for (let i = 0; i < 20; i++) {
-        await page.keyboard.press('Tab');
+        await page.keyboard.press(tabKey(browserName));
         const here = await page.evaluate(() => {
           const e = document.activeElement as HTMLElement & { labels?: NodeListOf<HTMLLabelElement> };
           const ring = getComputedStyle(e);
@@ -604,7 +605,9 @@ test.describe('for everyone', () => {
     await tabTo('Quality');
     await page.keyboard.press('ArrowLeft');
     await tabTo('Format');
-    await page.keyboard.press('ArrowDown');
+    // On a Mac the arrow opens a menu that belongs to the system, out of a test's reach.
+    if (browserName === 'webkit') await page.getByLabel('Format').selectOption('jpeg');
+    else await page.keyboard.press('ArrowDown');
     await expect.poll(async () => (await calls(page)).reruns.at(-1)?.settings).toEqual({ format: 'jpeg', quality: 79, maxEdge: null });
     await expect(page.getByRole('button', { name: 'Save all as zip' })).toBeEnabled();
     await tabTo('Save a.png');
@@ -615,7 +618,7 @@ test.describe('for everyone', () => {
   });
 
   for (const [width, height] of [[1280, 800], [640, 400], [320, 640]] as const) {
-    test(`at ${width} by ${height} the bottom line never covers the focused control`, async ({ page }) => {
+    test(`at ${width} by ${height} the bottom line never covers the focused control`, async ({ page, browserName }) => {
       await page.setViewportSize({ width, height });
       await open(page);
       await drop(page, Array.from({ length: 15 }, (_, i) => ({ name: `p${i}.png`, plan: { after: 0.5 } })));
@@ -626,8 +629,10 @@ test.describe('for everyone', () => {
       const covered: string[] = [];
       let stops = 0;
       for (; stops < 60; stops++) {
-        await page.keyboard.press('Tab');
-        const at = await page.evaluate(() => {
+        await page.keyboard.press(tabKey(browserName));
+        const at = await page.evaluate(async () => {
+          // What a person sees: after the page has settled.
+          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
           const e = document.activeElement!;
           if (e === document.body) return null;
           const r = e.getBoundingClientRect();
@@ -645,7 +650,8 @@ test.describe('for everyone', () => {
     });
   }
 
-  test('the slider keeps its track when the system picks the colours', async ({ page }) => {
+  test('the slider keeps its track when the system picks the colours', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Safari has no such mode, and its screenshots break the page policy');
     await page.emulateMedia({ forcedColors: 'active' });
     await open(page);
     const shot = PNG.sync.read(await page.locator('#quality').screenshot());

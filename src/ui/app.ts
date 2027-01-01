@@ -98,7 +98,9 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   const sheet = el('dialog', { className: 'sheet', attrs: { 'aria-label': 'Settings' } });
   const sheetBody = el('div', { className: 'sheet-body' }, button('Done', () => sheet.close(), 'solid'));
   sheet.append(sheetBody);
-  const openSheet = () => { sheet.showModal(); placeLive(); };
+  const settingsButton = button('Settings', () => { sheet.showModal(); placeLive(); }, 'open-settings');
+  // Said outright, because Safari does not focus a button that is clicked.
+  sheet.addEventListener('close', () => settingsButton.focus());
   sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });   // a tap outside it
 
   const SAVE_ALL = 'Save all as zip';
@@ -121,7 +123,7 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   root.replaceChildren(
     el('header', { className: 'head' },
       el('h1', { attrs: { 'aria-label': 'Squeeze' } }, mark),
-      button('Settings', openSheet, 'open-settings'),
+      settingsButton,
       el('p', { className: 'private' }, 'Your pictures stay on this device', howToCheck)),
     update,
     el('main', { className: 'table' }, drop, notice, side, list),
@@ -203,14 +205,6 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     else if (folders) tell('Nothing in there to open. Drop pictures, or a folder of pictures.');
   }
 
-  /**
-   * Puts every row on the page that isn't there yet, in order. A change that
-   * glides is made a moment later, and more pictures may have come by then.
-   */
-  function placeRows(): void {
-    list.append(...[...rows.values()].map((r) => r.view.li).filter((li) => !li.isConnected));
-  }
-
   async function addWhenReady(files: Incoming[]): Promise<void> {
     if (!loaded && !failure) gettingReady();
     if (await ready) addFiles(files);
@@ -229,12 +223,12 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
       const full = Object.assign(row, { view });
       rows.set(row.id, full);
       view.render(settings);
-      thumbs.watch(view.mount, file, view.img);
+      thumbs.watch(view.li, file, view.img);   // the row: Safari is silent about what is inside one it skips
       return full;
     });
     if (added.length) announced = false;
     const lis = added.map((r) => r.view.li);
-    rearrange(rows.size === added.length, () => { placeRows(); refresh(); });
+    rearrange(drop, () => { list.append(...lis); refresh(); });
     arrive(lis);
     for (const row of added) engine.add(row.id, row.file, row.settings);
   }
@@ -310,7 +304,7 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     announced = true;
     engine.rest();
     tell('');
-    rearrange(true, () => { list.replaceChildren(); placeRows(); refresh(); });
+    rearrange(drop, () => { list.replaceChildren(); refresh(); });
     choose.focus();
   }
 

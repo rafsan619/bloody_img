@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 3 * * *' # only the long search for crashes
+    - cron: '17 3 * * *' # everything again, and a longer search for crashes
   workflow_dispatch:
 
 defaults:
@@ -66,7 +66,8 @@ jobs:
           mv build/release.wasm build/first.wasm
           BLOOD_CACHE_DIR=$(mktemp -d) npm run build:release
           cmp build/first.wasm build/release.wasm
-          echo "::notice title=Module::$(node scripts/size.mjs build/release.wasm --max-gzip 300000)"
+          size=$(node scripts/size.mjs build/release.wasm --max-gzip 300000) # on its own line, so that too big stops here
+          echo "::notice title=Module::$size"
       - run: blood check
       - run: blood test squeeze --engine vm
       - run: npx tsc
@@ -90,7 +91,7 @@ jobs:
           npx vite build && mv dist site
           UI_TEST=1 npx vite build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: site, path: site, if-no-files-found: error }
+        with: { name: site-unchecked, path: site, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: for-tests
@@ -119,6 +120,16 @@ jobs:
         with: { name: for-tests }
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node scripts/browser-tests.mjs ${{ matrix.browser }}
+
+  # The files to publish, once every browser has passed.
+  site:
+    needs: browsers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: site-unchecked, path: site }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: site, path: site, if-no-files-found: error }
 
   fuzz:
     if: github.event_name == 'schedule'

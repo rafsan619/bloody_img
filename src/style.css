@@ -272,11 +272,6 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
   .sweep .original { transition: clip-path .6s cubic-bezier(.3, .9, .3, 1); }
   .sweep .line { transition: left .6s cubic-bezier(.3, .9, .3, 1); }
 
-  /* The big opening makes way for the first pictures. */
-  .drop { view-transition-name: drop; }
-  ::view-transition { pointer-events: none; }   /* clicks still count meanwhile */
-  ::view-transition-group(*) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
-  ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
 }
 
 /* ---- The line at the bottom */

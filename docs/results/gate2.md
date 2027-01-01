@@ -28,7 +28,7 @@ Left out: `unseen-photo-text.png`. Too photo-like for 256 colours, so we keep th
 
 ## Photos: JPEG against MozJPEG
 
-Both save the same picture, 1,280 pixels on its longest side, and MozJPEG's quality is lowered until its SSIM is no lower than ours. In total ours are +0.1%. SSIM sees only brightness, though: in three photos checked separately, MozJPEG kept colour 1 to 2 dB better at the same size. So ours are close, not equal.
+Both save the same picture, 1,280 pixels on its longest side, and MozJPEG's quality is lowered until its SSIM is no lower than ours. In total ours are +0.1%. SSIM sees only brightness, though: in [three photos checked separately](photo-details.md), MozJPEG kept colour 1.4 to 2.3 dB better at about the same size. So ours are close, not equal.
 
 | File | Ours | MozJPEG | Ours against it |
 |---|---:|---:|---:|

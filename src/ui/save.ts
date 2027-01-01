@@ -18,7 +18,9 @@ function download(blob: Blob, name: string): void {
 
 export function saveOne({ path, result }: Finished): void {
   const name = outName(path, result.kind);
-  download(result.blob, name.slice(name.lastIndexOf('/') + 1));
+  // Firefox opens WebP files where it was asked to save them, unless it can't tell what they are.
+  const blob = result.kind === 'webp' ? new Blob([result.blob], { type: 'application/octet-stream' }) : result.blob;
+  download(blob, name.slice(name.lastIndexOf('/') + 1));
 }
 
 /** Throws a RangeError when it is too much for one zip. */
