@@ -159,6 +159,18 @@ test.describe('offline', () => {
     await expect(page.getByRole('listitem')).toContainText('% less');
   });
 
+  // Some hosts say that every answer depends on who asks. A browser asks for the
+  // page's script in another way than it was stored, so it was not found again.
+  test('opens offline from a host that sends Vary: Origin', async ({ page }) => {
+    site = await serve({ headers: { Vary: 'Origin' } });
+    await open(page);
+    await stored(page);
+    await site.close();
+    await open(page);
+    await drop(page, ['screen-chart.png']);
+    await expect(saveAll(page)).toBeEnabled();
+  });
+
   test('a new version waits to be asked', async ({ page }) => {
     site = await serve();
     await open(page);

@@ -31,7 +31,8 @@ self.addEventListener('fetch', (e) => {
 });
 
 async function answer(request, pathname) {
-  const kept = await (await caches.open(STORE)).match(request, { ignoreSearch: true });
+  // There is one right answer for each file, whatever a host's Vary header says.
+  const kept = await (await caches.open(STORE)).match(request, { ignoreSearch: true, ignoreVary: true });
   if (kept) return kept;
   // Browsers may clear what was kept. Then the page's own files come from the
   // server again. Nothing else is ever asked for.
