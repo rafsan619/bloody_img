@@ -6,14 +6,16 @@ import { el } from './dom.ts';
 import { fontsReady } from './fonts.ts';
 import { openHowToCheck } from './how-to-check.ts';
 import { collectFiles, type Incoming } from './intake.ts';
-import { canRerun, createRowView, isBusy, isReady, type Finished, type Row, type RowView } from './list.ts';
+import { canRerun, createRowView, isBusy, isCurrent, isReady, wanted, type Finished, type Row, type RowView } from './list.ts';
 import { saveOne, saveZip } from './save.ts';
-import { createSettings, sameSettings } from './settings.ts';
+import { createSettings } from './settings.ts';
 import { arrive, rearrange, squeezeName } from './motion.ts';
 import { Thumbs } from './thumbs.ts';
 
 export { message, widthFor } from './copy.ts';
 export { collectFiles } from './intake.ts';
+
+export type Job = { id: number; file: File; settings: Settings };
 
 export interface Engine {
   readonly phone: boolean;
@@ -23,7 +25,8 @@ export interface Engine {
   readonly ready: Promise<void>;
   add(id: number, file: File, s: Settings): void;
   cancel(id: number): void;
-  rerunAll(jobs: { id: number; file: File }[], s: Settings): void;
+  /** Ends every run there is, then starts these. */
+  rerunAll(jobs: Job[]): void;
   /** Nothing more is coming for now: give back what memory it can. */
   rest(): void;
   events: JobEvents | null;
@@ -206,8 +209,8 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     tell(taken.length < files.length ? tooManyFiles(engine.phone, engine.maxFiles) : '');
 
     const added = taken.map(({ path, file }) => {
-      const row: Row = { id: nextId++, path, file, settings, state: 'working', stage: null, result: null, failure: null };
-      const view = createRowView(row, engine, { compare, save: (r) => saveOne(asFinished(r)), cancel, retry });
+      const row: Row = { id: nextId++, path, file, settings, state: 'working', stage: null, result: null, failure: null, png: null, saveWhenDone: false };
+      const view = createRowView(row, engine, { compare, save: (r) => saveOne(asFinished(r)), cancel, retry, toJpeg, toPng });
       const full = Object.assign(row, { view });
       rows.set(row.id, full);
       view.render(settings);
@@ -241,11 +244,13 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     if (row?.state !== 'working') return;   // cancelled or cleared a moment ago
     update(row);
     row.view.render(settings);
-    if ((row.state as Row['state']) !== 'working') refresh();
+    if ((row.state as Row['state']) === 'working') return;
+    refresh();
+    saveWaiting();
   }
 
   function restart(row: Row): void {
-    Object.assign(row, { settings, state: 'working', stage: null, failure: null } satisfies Partial<Row>);
+    Object.assign(row, { settings: wanted(row, settings), state: 'working', stage: null, failure: null } satisfies Partial<Row>);
     announced = false;
   }
 
@@ -254,8 +259,42 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     placeLive();
   }
 
+  /** Makes this one a JPEG, whatever the rest are, and saves it as soon as it is made. */
+  function toJpeg(row: Row): void {
+    row.png = { settings: row.settings, result: row.result! };
+    row.saveWhenDone = true;
+    retry(row);
+  }
+
+  function toPng(row: Row): void {
+    if (!restorePng(row)) retry(row);
+  }
+
+  /** Takes back the PNG from before, or tells that it was made with other settings. */
+  function restorePng(row: Row): boolean {
+    const before = row.png!;
+    Object.assign(row, { png: null, saveWhenDone: false } satisfies Partial<Row>);
+    row.settings = before.settings;
+    if (!isCurrent(row, settings)) return false;
+    Object.assign(row, { state: 'done', result: before.result, failure: null } satisfies Partial<Row>);
+    rows.get(row.id)!.view.render(settings);
+    refresh();
+    return true;
+  }
+
+  /** Saves what was asked for before it was ready. */
+  function saveWaiting(): void {
+    for (const row of rows.values()) {
+      if (!row.saveWhenDone || !isReady(row, settings)) continue;
+      row.saveWhenDone = false;
+      saveOne(asFinished(row));
+      row.view.showSaved();
+    }
+  }
+
   function cancel(row: Row): void {
     engine.cancel(row.id);
+    if (row.png && restorePng(row)) return;
     Object.assign(row, { state: 'cancelled', result: null, failure: null } satisfies Partial<Row>);
     rows.get(row.id)!.view.render(settings);
     refresh();
@@ -265,10 +304,12 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     restart(row);
     rows.get(row.id)!.view.render(settings);
     refresh();
-    engine.add(row.id, row.file, settings);
+    engine.add(row.id, row.file, row.settings);
   }
 
   function settingsChanged(next: Settings): void {
+    // A format for all of them replaces the one chosen for a single row.
+    if (next.format !== settings.format) for (const row of rows.values()) Object.assign(row, { png: null, saveWhenDone: false } satisfies Partial<Row>);
     settings = next;
     // Rows stop counting as finished at once, long before they run again.
     for (const row of rows.values()) row.view.render(settings);
@@ -279,10 +320,10 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
 
   function rerun(): void {
     const again = [...rows.values()].filter(canRerun);
-    if (again.every((row) => sameSettings(row.settings, settings))) return;
+    if (again.every((row) => isCurrent(row, settings))) return saveWaiting();
     for (const row of again) { restart(row); row.view.render(settings); }
     refresh();
-    engine.rerunAll(again.map(({ id, file }) => ({ id, file })), settings);
+    engine.rerunAll(again.map(({ id, file, settings }) => ({ id, file, settings })));
   }
 
   function clear(): void {

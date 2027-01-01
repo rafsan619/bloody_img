@@ -197,6 +197,7 @@ test.describe('wording', () => {
     ['kept', 1, 'Already small. Kept yours.'],
     ['animated-kept', 1, "Moving pictures aren't supported yet. Kept yours."],
     ['looks-like-photo', 0.9, 'This looks like a photo. JPEG would be much smaller.'],
+    ['looks-like-clear-photo', 0.9, 'This looks like a photo. JPEG would be much smaller, but its clear parts would turn white.'],
     ['bigger-than-original', 1.18, '18% larger than the original.'],
   ];
 
@@ -687,11 +688,15 @@ test.describe('for everyone', () => {
         { name: 'IMG_20270101_a_very_long_file_name_without_any_breaks_at_all_0001.png', size: 128_400_000, plan: { after: 0.97 } },
         { name: 'logo.png', plan: { notes: ['kept'] } },
         { name: 'big.png', plan: { notes: ['bigger-than-original'], after: 1.18 } },
+        { name: 'cup.png', size: 128_400_000, plan: { notes: ['looks-like-clear-photo'], after: 0.97 } },
+        { name: 'dog.png', plan: { notes: ['looks-like-photo'] } },
         { name: 'trip.png', plan: { hold: 'resizing' } },
         { name: 'scan.heic', plan: { fail: 'heic' } },
       ]);
       await expect(row(page, 'scan.heic').getByRole('button', { name: 'Why' })).toBeVisible();
       await expect(row(page, 'trip.png').locator('.status')).toHaveText('Resizing');
+      await page.getByRole('button', { name: 'Save as JPEG dog.png' }).click();
+      await expect(page.getByRole('button', { name: 'Back to PNG dog.png' })).toBeVisible();
       await check();
       if (width === 320) {
         await page.getByRole('button', { name: 'Settings' }).click();

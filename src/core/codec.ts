@@ -20,6 +20,8 @@ export type EncodeInfo = {
   colours: number;
   /** Fully clear pixels in the opened file hid more than one colour. They are not in the new file. */
   hidColours: boolean;
+  /** Some pixels are not solid. A JPEG would show them on white. */
+  seeThrough: boolean;
 };
 
 type Exports = {
@@ -135,7 +137,8 @@ export class Codec {
         method: METHOD[v.getUint8(4)] ?? 'lossless',
         looksLikePhoto: v.getUint8(5) === 1,
         colours: v.getUint8(6) + 1,
-        hidColours: v.getUint8(7) === 1,
+        hidColours: (v.getUint8(7) & 1) !== 0,
+        seeThrough: (v.getUint8(7) & 2) !== 0,
       };
       try {
         const len = this.#call((x) => x.sq_out_len(out)) >>> 0;

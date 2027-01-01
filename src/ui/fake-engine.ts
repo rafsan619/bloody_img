@@ -1,7 +1,7 @@
 // A pretend engine for building and testing the screen. It is never part of the
 // real site. Tests say what happens to each file, by name, through `plans`.
 import type { FailCode, FailDetail, JobEvents, Kind, Limits, Note, Result, Settings, Stage } from '../engine/types.ts';
-import type { Engine } from './app.ts';
+import type { Engine, Job } from './app.ts';
 
 export type Plan = {
   after?: number;          // new size as a share of the old one (0.4 if left out)
@@ -23,7 +23,7 @@ export class FakeEngine implements Engine {
   events: JobEvents | null = null;
 
   readonly plans: Record<string, Plan> = {};
-  // What the screen asked for, in order.
+  // What the screen asked for, in order. A rerun is listed once for each of its settings.
   readonly added: { name: string; settings: Settings }[] = [];
   readonly reruns: { names: string[]; settings: Settings }[] = [];
   readonly cancelled: string[] = [];
@@ -50,9 +50,11 @@ export class FakeEngine implements Engine {
     this.#next();
   }
 
-  rerunAll(jobs: { id: number; file: File }[], settings: Settings): void {
-    this.reruns.push({ names: jobs.map((j) => j.file.name), settings });
-    this.#runs = new Map(jobs.map(({ id, file }) => [id, { file, settings, started: false }]));
+  rerunAll(jobs: Job[]): void {
+    for (const same of Map.groupBy(jobs, (j) => JSON.stringify(j.settings)).values()) {
+      this.reruns.push({ names: same.map((j) => j.file.name), settings: same[0]!.settings });
+    }
+    this.#runs = new Map(jobs.map(({ id, file, settings }) => [id, { file, settings, started: false }]));
     this.#next();
   }
 
@@ -98,9 +100,10 @@ export class FakeEngine implements Engine {
 }
 
 /** A real picture when the file is one, filled up with zeros to the wanted size. */
-async function pretend(file: File, settings: Settings, { after = 0.4, scale = 1, notes = [] }: Plan): Promise<Result> {
+async function pretend(file: File, settings: Settings, { after = 0.4, scale = 1, notes: planned = [] }: Plan): Promise<Result> {
   const size = Math.max(1, Math.round(file.size * after));
   const kind: Kind = settings.format === 'same' ? (file.type === 'image/png' ? 'png' : 'jpeg') : settings.format;
+  const notes = planned.filter((n) => kind === 'png' || !n.startsWith('looks-like'));
   const bytes = new Uint8Array(size);
   let width = 1;
   let height = 1;

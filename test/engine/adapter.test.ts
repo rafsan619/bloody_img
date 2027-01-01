@@ -13,7 +13,7 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) 
 
 // A run that is still held would keep its time limit ticking, and the test with it.
 const made: ReturnType<typeof createEngine>[] = [];
-afterEach(() => { for (const e of made.splice(0)) e.rerunAll([], S(80)); });
+afterEach(() => { for (const e of made.splice(0)) e.rerunAll([]); });
 
 /** Workers that answer at once, unless told to hold. Notes every job it is given. */
 function rig(phone = false, module: Promise<WebAssembly.Module> = Promise.resolve({} as WebAssembly.Module)) {
@@ -102,9 +102,9 @@ test('new settings replace everything, running or waiting, with no old result', 
   for (const f of files) engine.add(f.id, f.file, S(80));
   await settle();
   state.hold = false;
-  engine.rerunAll(files, S(40));
+  engine.rerunAll(files.map((f) => ({ ...f, settings: S(40) })));
   for (const late of held) late();
-  engine.rerunAll(files, S(20));
+  engine.rerunAll(files.map((f) => ({ ...f, settings: S(20) })));
   await settle();
   assert.deepEqual(log.sort(), ['1:20', '2:20', '3:20', '4:20', '5:20', '6:20']);
   assert.ok(!seen.some((s) => s.endsWith('@40')), 'settings nobody waited for should not run');

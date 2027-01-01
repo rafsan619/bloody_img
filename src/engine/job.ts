@@ -6,6 +6,16 @@ import type { FailCode, FailDetail, Kind, Limits, Note, Result, Settings, Stage 
 
 /** A result has to be at least 2% smaller to be worth replacing the original. */
 const WORTH_IT = 0.98;
+/**
+ * Bytes per pixel from which a PNG must be a photo. One with too many colours for
+ * a palette may also be a smooth drawing, which is tiny. One that was reduced to
+ * 256 colours may be a page with photos on it: those stay below 0.27 and photos
+ * above 0.45 at the usual quality.
+ */
+const PHOTO_WHOLE = 1;
+const PHOTO_REDUCED = 0.35;
+/** From here on a JPEG can be as large as a PNG of 256 colours. */
+const FINE_JPEG = 90;
 const LONGEST_SIDE: Record<Kind, number> = { png: Infinity, webp: 16_383, jpeg: 65_535 };
 
 export class JobError extends Error {
@@ -57,10 +67,12 @@ async function compress(codec: Codec, bytes: Uint8Array, s: Settings, l: Limits,
     orientation: upright ? 1 : meta.orientation,
   });
 
-  // Advice to use JPEG is only true of a PNG that is still big. A smooth drawing can have
-  // too many colours for a palette and yet be tiny.
-  const photo = (b: Uint8Array): Note[] =>
-    made.looksLikePhoto && kind === 'png' && b.length >= made.width * made.height ? ['looks-like-photo'] : [];
+  // Advice to use JPEG is only true of a PNG that is still big.
+  const photo = (b: Uint8Array): Note[] => {
+    const from = made.looksLikePhoto ? PHOTO_WHOLE : made.method === 'reduced-palette' && s.quality < FINE_JPEG ? PHOTO_REDUCED : Infinity;
+    if (kind !== 'png' || b.length < made.width * made.height * from) return [];
+    return [made.seeThrough ? 'looks-like-clear-photo' : 'looks-like-photo'];
+  };
   // An original whose clear pixels still hold colours could give back what the person erased.
   // Not covered: a lossy WebP, where such colours are always left over, and moving pictures.
   const erased = made.hidColours && meta.lossless;
@@ -91,7 +103,7 @@ function redraw(codec: Codec, bytes: Uint8Array, { kind, size, turn }: Plan, qua
     if (Math.max(width, height) > LONGEST_SIDE[kind]) throw new JobError(kind === 'webp' ? 'webp-too-long' : 'jpeg-too-long');
     onStage('saving');
     const { bytes: file, info } = picture.encode(kind, quality);
-    return { bytes: file, width, height, looksLikePhoto: info.looksLikePhoto, hidColours: info.hidColours };
+    return { bytes: file, width, height, ...info };
   } finally {
     picture.free();
   }

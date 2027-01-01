@@ -54,7 +54,7 @@ test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
 let codec: Codec;
 test.beforeAll(async () => { codec = await Codec.create(await WebAssembly.compile(readFileSync('build/release.wasm'))); });
-const expected = async (from: string, quality: number, format: 'same' | 'webp' = 'same') =>
+const expected = async (from: string, quality: number, format: 'same' | 'webp' | 'jpeg' = 'same') =>
   Buffer.from((await runJob(codec, corpus(from), { format, quality, maxEdge: null }, LIMITS, () => {})).bytes);
 
 const problems = new WeakMap<Page, string[]>();
@@ -135,6 +135,19 @@ test('changing the format changes the files', async ({ page, browserName }) => {
   const { name, bytes } = await saved(page, () => page.getByRole('button', { name: 'Save chart.png' }).click());
   expect(name).toBe('chart-small.webp');
   expect(bytes.equals(webp)).toBe(true);
+});
+
+test('a photo saved as PNG becomes a JPEG in one click, in the zip too', async ({ page }) => {
+  await open(page);
+  await drop(page, [{ name: 'flowers.png', from: 'unseen-photo-text.png' }, { name: 'chart.png', from: 'screen-chart.png' }]);
+  await expect(saveAll(page)).toBeEnabled();
+  const jpeg = await expected('unseen-photo-text.png', 80, 'jpeg');
+  const one = await saved(page, () => page.getByRole('button', { name: 'Save as JPEG flowers.png' }).click());
+  expect(one.name).toBe('flowers-small.jpg');
+  expect(one.bytes.equals(jpeg)).toBe(true);
+  const files = unzip((await saved(page, () => saveAll(page).click())).bytes);
+  expect([...files.keys()]).toEqual(['flowers-small.jpg', 'chart-small.png']);
+  expect(files.get('flowers-small.jpg')!.equals(jpeg)).toBe(true);
 });
 
 test('a crash loses one picture, and trying it again works', async ({ page }) => {

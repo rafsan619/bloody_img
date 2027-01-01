@@ -74,6 +74,39 @@ test('only a big PNG is called a photo', async () => {
   assert.deepEqual((await run(webp)).notes, ['kept']);
 });
 
+test('a photo that fits in 256 colours is still called one, while JPEG would be much smaller', async () => {
+  for (const name of ['goose', 'jellyfish', 'coin', 'tokyo']) {
+    const from = await photo(name, 1000, 660).png().toBuffer();
+    const open = shared.open(from, 48e6);
+    assert.equal(open.encode('png', 80).info.method, 'reduced-palette', name);
+    open.free();
+    const made = await run(from);
+    assert.deepEqual(made.notes, ['looks-like-photo'], name);
+    assert.ok((await run(from, { format: 'jpeg' })).bytes.length < made.bytes.length / 2, name);
+    assert.deepEqual((await run(from, { format: 'webp' })).notes, [], name);
+  }
+  // Near 100 the two can be equally large, so there is nothing to suggest.
+  const ship = await photo('ship', 1000, 660).png().toBuffer();
+  assert.deepEqual([(await run(ship, { quality: 89 })).notes, (await run(ship, { quality: 95 })).notes], [['looks-like-photo'], []]);
+});
+
+test('no screenshot is called a photo, even with photos in it', async () => {
+  const mixed = ['unseen-photo-cards.png', 'unseen-photo-badge.png', 'unseen-slide.png', 'unseen-hero.png'].filter((f) => existsSync(`test/corpus/${f}`));
+  for (const f of ['screen-photo-page.png', ...mixed]) for (const quality of [40, 80, 89]) assert.deepEqual((await run(corpus(f), { quality })).notes, [], `${f} at ${quality}`);
+});
+
+test('a photo with clear parts says what JPEG would do to them', async () => {
+  const cut = async (alpha: number) => {
+    const { data, width, height } = await rgba(await photo('flowers', 300, 260).png().toBuffer());
+    for (let i = 3; i < 4000; i += 4) data[i] = alpha;
+    return toPng(width, height, new Uint8Array(data.buffer));
+  };
+  assert.deepEqual((await run(await cut(0))).notes, ['looks-like-clear-photo']);
+  assert.deepEqual((await run(await cut(200), { maxEdge: 200 })).notes, ['looks-like-clear-photo']);
+  // A PNG that could hold clear parts but has none is an ordinary photo.
+  assert.deepEqual((await run(await cut(255))).notes, ['looks-like-photo']);
+});
+
 for (const [f, expected] of [['unseen-gradients.png', false], ['unseen-photo-text.png', true]] as const) {
   test(`${f} is ${expected ? '' : 'not '}called a photo`, { skip: !existsSync(`test/corpus/${f}`) }, async () => {
     assert.equal((await run(corpus(f))).notes.includes('looks-like-photo'), expected);

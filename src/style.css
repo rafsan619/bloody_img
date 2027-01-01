@@ -239,6 +239,7 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
 .after { font-weight: 800; font-stretch: var(--width, 150%); }
 .saved { color: var(--moss); font-weight: 650; }
 
+.advice { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; }
 .status.warn { padding: .125rem .625rem; background: var(--amber); }
 .why { grid-area: why; max-width: 42em; padding-top: .5rem; }
 

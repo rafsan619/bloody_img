@@ -4,7 +4,7 @@ import type { WorkerLike } from '../engine/protocol.ts';
 import type { JobEvents, Kind, Limits, Settings } from '../engine/types.ts';
 import { readSize } from '../files/meta.ts';
 import { sniff } from '../files/sniff.ts';
-import type { Engine } from './app.ts';
+import type { Engine, Job } from './app.ts';
 
 const PHONE = { maxFiles: 50, memoryBudget: 300e6, limits: { maxPixels: 24_000_000, maxBytes: 40_000_000 } };
 const COMPUTER = { maxFiles: 500, memoryBudget: 1e9, limits: { maxPixels: 48_000_000, maxBytes: 150_000_000 } };
@@ -12,7 +12,7 @@ const COMPUTER = { maxFiles: 500, memoryBudget: 1e9, limits: { maxPixels: 48_000
 const HEAD_BYTES = 256 * 1024;
 
 type Estimate = { pixels: number; kind: Kind };
-type Waiting = { id: number; file: File; settings: Settings };
+type Waiting = Job;
 
 /** What the picture will need. Anything that isn't one is turned away at once, so it needs nothing. */
 async function look(file: File): Promise<Estimate> {
@@ -66,8 +66,8 @@ class PoolEngine implements Engine {
     this.#pool?.cancel(id);
   }
 
-  rerunAll(jobs: { id: number; file: File }[], settings: Settings): void {
-    this.#waiting = jobs.map(({ id, file }) => ({ id, file, settings }));
+  rerunAll(jobs: Job[]): void {
+    this.#waiting = [...jobs];
     this.#pool?.replaceAll([]);   // ends every run with the old settings now
     void this.#next();
   }

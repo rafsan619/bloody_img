@@ -77,12 +77,21 @@ fn pixels(colours: [u32]) -> image.Image {
 
 test "only several hidden colours can show what was erased" {
     let img = pixels([0xff00_0001, 0x00ff_ffff, 0xff00_0002, 0x00ff_ffff])
-    assert !squeeze.clear_hidden(mut img)
+    assert !squeeze.clear_hidden(mut img).several
     assert img.pixels[4] == 0
-    assert !squeeze.clear_hidden(mut img)
+    assert !squeeze.clear_hidden(mut img).several
     let img = pixels([0x00ff_ffff, 0xff00_0001, 0x00ff_fffe])
-    assert squeeze.clear_hidden(mut img)
+    assert squeeze.clear_hidden(mut img).several
     assert img.pixels[0] == 0 && img.pixels[8] == 0 && img.pixels[4] == 1
     let img = pixels([0x0100_0001, 0x0100_0002])
-    assert !squeeze.clear_hidden(mut img)
+    assert !squeeze.clear_hidden(mut img).several
+}
+
+test "one pixel that is not solid makes a picture see-through" {
+    let img = pixels([0xff00_0001, 0xffff_ffff, 0xff00_0000])
+    assert !squeeze.clear_hidden(mut img).see_through
+    let img = pixels([0xff00_0001, 0xfeff_ffff, 0xff00_0000])
+    assert squeeze.clear_hidden(mut img).see_through
+    let img = pixels([0xff00_0001, 0xff00_0002, 0x00ff_ffff])
+    assert squeeze.clear_hidden(mut img).see_through
 }

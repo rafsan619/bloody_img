@@ -19,6 +19,7 @@
 
 - **Much smaller screenshots and graphics.** Ten test screenshots came out 71% smaller at the default quality.
 - **Hundreds of pictures at once,** folders included, saved one by one or as a single zip.
+- **Spots photos saved as PNG,** and turns one into a far smaller JPEG with a click. You can go back just as fast.
 - **Compare before you save,** with a slider over both pictures.
 - **Private details removed.** Location, camera and author are taken out of every picture.
 - **JPEG, PNG and WebP,** in and out, with resizing.
@@ -53,7 +54,7 @@ Measured at quality 80. Every picture is listed in [Gate 2](docs/results/gate2.m
 | [MozJPEG](https://github.com/mozilla/mozjpeg), ten photos at equal brightness detail | About the same size. MozJPEG keeps colour slightly better |
 | The jSquash and Squoosh modules for the same jobs | 298 KB against 434 KB gzipped. They do more: stronger JPEG and lossy WebP |
 
-sharp still wins on some pictures, by up to 12%. And a photo saved as PNG barely shrinks here: Squeeze keeps it exact and suggests JPEG.
+sharp still wins on some pictures, by up to 12%. And a photo saved as PNG shrinks far less than it would as a JPEG, so Squeeze offers that with one click. Ten photos saved as PNG came out 86 to 94% smaller that way.
 
 ## Next to other tools
 

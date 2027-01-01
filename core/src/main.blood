@@ -19,8 +19,10 @@ priv const WEBP: u32 = 4
 priv const MAX_CHUNKS: u64 = 1_000_000
 priv const WHITE: u32 = 0x00ff_ffff
 
-/// `erased` when clear pixels hid several colours in the file it came from.
-struct Pic { img: image.Image, erased: bool }
+struct Pic { img: image.Image, hidden: Hidden }
+/// What the see-through parts of a file were like: whether clear pixels hid several
+/// colours, and whether any pixel was less than solid.
+pub struct Hidden { several: bool, see_through: bool }
 struct Out { bytes: Vec<u8> }
 
 /// Version of the exported interface. Raise it when a signature changes.
@@ -86,14 +88,16 @@ pub fn sq_inspect(bytes: [u8], mut out: [u8]) -> i32 {
 
 /// Wipes colours that can't be seen because their pixel is fully clear. They may be
 /// something the person erased. Done once, before anything can spread or save them.
-/// True if there were several: one colour everywhere shows nothing of what was there.
-pub fn clear_hidden(mut img: image.Image) -> bool {
+/// Several of them matter: one colour everywhere shows nothing of what was there.
+pub fn clear_hidden(mut img: image.Image) -> Hidden {
     let px = img.pixels.view_of_mut()
     let first = std.u32.MAX
     let several = false
+    let common = std.u32.MAX
     let at: u64 = 0
     while at + 4 <= px.len() {
         let c = std.bytes.load_u32_le(px, at)
+        common = common & c
         if c >> 24 == 0 {
             // No clear pixel is all ones, so that stands for none so far.
             if first == std.u32.MAX { first = c }
@@ -102,7 +106,7 @@ pub fn clear_hidden(mut img: image.Image) -> bool {
         }
         at += 4
     }
-    several
+    Hidden { several, see_through: common >> 24 != 255 }
 }
 
 /// Opens a picture and returns its handle, or 0 with the reason in `status`.
@@ -120,8 +124,8 @@ pub fn sq_decode(bytes: [u8], max_pixels: u32, mut status: [u8]) -> u64 {
             return 0u64
         }
     }
-    let erased = clear_hidden(mut img)
-    match std.hot.try_box_new<Pic>(Pic { img: move img, erased }) {
+    let hidden = clear_hidden(mut img)
+    match std.hot.try_box_new<Pic>(Pic { img: move img, hidden }) {
         .Ok(handle) => { put_status(mut status, OK); handle },
         .Err(_) => { put_status(mut status, NO_ROOM); 0u64 },
     }
@@ -275,7 +279,8 @@ pub fn encode_any(img: view image.Image, format: u32, quality: u32) -> Result<Sa
 
 /// Saves the picture and returns the result's handle, or 0. Fills 8 bytes:
 /// status, method (0 lossless, 1 exact palette, 2 reduced palette, 3 JPEG),
-/// looks like a photo, colours minus 1, clear pixels hid several colours.
+/// looks like a photo, colours minus 1, and two bits: 1 when clear pixels hid
+/// several colours, 2 when some pixels are not solid.
 @export("sq_encode")
 pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
     if info.len() < 8 { return 0u64 }
@@ -290,7 +295,9 @@ pub fn sq_encode(pic: u64, format: u32, quality: u32, mut info: [u8]) -> u64 {
         .Some(.Err(status)) => { put_status(mut info, status); 0u64 },
         .Some(.Ok(saved)) => {
             info[4] = saved.method
-            info[7] = std.hot.try_with_box<Pic, u8>(pic) { p => if p.erased { 1 } else { 0 } } ?? 0
+            info[7] = std.hot.try_with_box<Pic, u8>(pic) { p =>
+                (if p.hidden.several { 1 } else { 0 }) + (if p.hidden.see_through { 2 } else { 0 })
+            } ?? 0
             info[5] = if saved.photo { 1 } else { 0 }
             info[6] = if saved.colours > 0 { (saved.colours - 1).to_u8() } else { 0 }
             match std.hot.try_box_new<Out>(Out { bytes: move saved.bytes }) {

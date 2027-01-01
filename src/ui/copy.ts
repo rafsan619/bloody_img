@@ -12,6 +12,8 @@ export const STAGES: Record<Stage | 'waiting', string> = {
   saving: 'Saving',
 };
 
+export const NOW_JPEG = 'Changed to JPEG.';
+
 export const WHY_HEIC = 'Of the main browsers, only Safari can open HEIC, and reading a picture that way can change its colours slightly. So Squeeze leaves it alone.';
 
 const oneDecimal = (n: number) => n.toFixed(1).replace(/\.0$/, '');
@@ -49,6 +51,7 @@ export function noteText(note: Note, before: number, after: number): string {
     case 'kept': return 'Already small. Kept yours.';
     case 'animated-kept': return "Moving pictures aren't supported yet. Kept yours.";
     case 'looks-like-photo': return 'This looks like a photo. JPEG would be much smaller.';
+    case 'looks-like-clear-photo': return 'This looks like a photo. JPEG would be much smaller, but its clear parts would turn white.';
     case 'bigger-than-original': return `${percent((after - before) / before)} larger than the original.`;
   }
 }

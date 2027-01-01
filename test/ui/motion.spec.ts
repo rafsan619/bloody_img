@@ -117,7 +117,7 @@ test('a click counts while the page is still gliding', async ({ page }) => {
 test('Save says that it did', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'a.png' }]);
-  const save = page.getByRole('button', { name: 'Save a.png' });
+  const save = page.getByRole('button', { name: /^Saved? a\.png$/ });
   await save.click();
   await expect(save).toHaveText('Saved');
   await expect(save).toHaveText('Save', { timeout: 3000 });

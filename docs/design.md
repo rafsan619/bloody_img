@@ -80,7 +80,16 @@ HEIC is left out because only Safari can open it, and reading pixels back throug
 | WebP | Smaller of: reduced palette if it meets the target, lossless. Both saved as lossless WebP | Lossless WebP |
 | JPEG | On white, 4:2:0 below 90 and 4:4:4 from 90, then optimised tables | Same, 4:4:4 |
 
-If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly. If the output is a PNG of at least 1 byte per pixel, its row also says: "This looks like a photo. JPEG would be much smaller." A smooth drawing can have too many colours too, but its lossless file is tiny, so it gets no such advice.
+If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly.
+
+**Photos saved as PNG.** A row says "This looks like a photo. JPEG would be much smaller." with a **Save as JPEG** button when the new PNG is still big for its size:
+
+| The PNG was saved | Counts as a photo from | Why there |
+|---|---|---|
+| Losslessly, with too many colours | 1 byte per pixel | A smooth drawing has too many colours too, but its file is tiny |
+| With 256 colours, below quality 90 | 0.35 bytes per pixel | At quality 80 our test photos are above 0.45, and pages with photos on them below 0.27. From 90 a JPEG can be as large |
+
+If any pixel is not solid, the row adds that clear parts would turn white. The button changes only that row, saves the JPEG as soon as it is made, and puts it in the zip. **Back to PNG** undoes it at once. Choosing a format for all pictures replaces it.
 
 **Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](results/palette-tuning.md). A pixel counts 4 times for each of its four neighbours with the same colour, because a changed colour shows most in even areas. Small details that would clearly change colour, such as a red badge, get their own place in the palette while there is room.
 
