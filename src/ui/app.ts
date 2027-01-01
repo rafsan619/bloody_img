@@ -137,7 +137,9 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   }).observe(foot);
 
   // Firefox measures rows only as they come near, and can stop a little short.
+  // Only for the keyboard: under a finger the page would move away, and the click be lost.
   list.addEventListener('focusin', ({ target }) => requestAnimationFrame(() => {
+    if (!(target as Element).matches(':focus-visible')) return;
     const [item, line] = [target as Element, foot].map((e) => e.getBoundingClientRect());
     if (item!.bottom > line!.top && item!.top < line!.bottom) (target as Element).scrollIntoView({ block: 'nearest' });
   }));

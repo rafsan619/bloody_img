@@ -653,6 +653,26 @@ test.describe('for everyone', () => {
     });
   }
 
+  test('a button half under the bottom line can be clicked', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await open(page, '?phone=1');
+    await drop(page, Array.from({ length: 12 }, (_, i) => ({ name: `${i}.png` })));
+    await expect(page.locator('.total')).toContainText('12 pictures');
+    const save = page.getByRole('button', { name: /^Saved? 6\.png$/ });
+    const line = (await page.locator('.foot').boundingBox())!.y;
+    await save.evaluate((e, line) => scrollBy(0, e.getBoundingClientRect().top - line + 14), line);
+    await page.waitForTimeout(200);
+    const box = (await save.boundingBox())!;
+    expect(box.y).toBeLessThan(line - 8);
+    expect(box.y + box.height).toBeGreaterThan(line + 8);
+    // As long as a finger takes. The page must not move under it.
+    await page.mouse.move(box.x + 20, line - 6);
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+    await expect(save).toHaveText('Saved');
+  });
+
   test('the slider keeps its track when the system picks the colours', async ({ page, browserName }) => {
     test.skip(browserName === 'webkit', 'Safari has no such mode, and its screenshots break the page policy');
     await page.emulateMedia({ forcedColors: 'active' });
@@ -697,8 +717,16 @@ test.describe('for everyone', () => {
       await expect(row(page, 'trip.png').locator('.status')).toHaveText('Resizing');
       // Everything else first, so that no row moves under the click.
       await expect(page.locator('.total')).toHaveText('7 of 8 finished', { timeout: 15_000 });
+      await page.evaluate(() => {
+        const pressed: string[] = [];
+        for (const type of ['mousedown', 'mouseup', 'click']) document.addEventListener(type, (e) => pressed.push(`${type} on ${(e.target as Element).outerHTML.slice(0, 90)}`), true);
+        Object.assign(window, { pressed });
+      });
       await page.getByRole('button', { name: 'Save as JPEG dog.png' }).click();
-      await expect(page.getByRole('button', { name: 'Back to PNG dog.png' })).toBeVisible();
+      const back = page.getByRole('button', { name: 'Back to PNG dog.png' });
+      await expect(back).toBeVisible().catch(async () => {
+        throw new Error(`Row: ${await row(page, 'dog.png').innerText()}\n${(await page.evaluate(() => (window as unknown as { pressed: string[] }).pressed)).join('\n')}`);
+      });
       await check();
       if (width === 320) {
         await page.getByRole('button', { name: 'Settings' }).click();
