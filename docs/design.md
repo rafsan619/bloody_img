@@ -1,7 +1,7 @@
 # Squeeze: design
 
-**Status:** proposed, waiting for approval. "Squeeze" is a working name.
-**Checked against:** Blood v0.0.28, on 1 January 2027. Nothing has been built or measured yet.
+**Status:** built. Written before the code, and kept up to date where measurements changed a decision. "Squeeze" is a working name.
+**Checked against:** Blood v0.0.28, on 1 January 2027.
 
 ## In plain words
 
@@ -82,7 +82,7 @@ HEIC is left out because only Safari can open it, and reading pixels back throug
 
 If 256 colours miss the quality target but their error is at most 10310, all 256 are used anyway. Without this, a small step in quality could more than triple the file. Above 10310 the picture is probably a photo. It is saved losslessly. If the output is a PNG of at least 1 byte per pixel, its row also says: "This looks like a photo. JPEG would be much smaller." A smooth drawing can have too many colours too, but its lossless file is tiny, so it gets no such advice.
 
-**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](../../results/palette-tuning.md). A pixel counts 4 times for each of its four neighbours with the same colour, because a changed colour shows most in even areas. Small details that would clearly change colour, such as a red badge, get their own place in the palette while there is room.
+**Quality target for colour reduction** (largest allowed mean squared error per channel, in thousandths; straight-line steps in between). Tuned on the ten test screenshots, see [palette-tuning.md](results/palette-tuning.md). A pixel counts 4 times for each of its four neighbours with the same colour, because a changed colour shows most in even areas. Small details that would clearly change colour, such as a red badge, get their own place in the palette while there is room.
 
 | Quality | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
 |---|---|---|---|---|---|---|---|---|---|---|---|

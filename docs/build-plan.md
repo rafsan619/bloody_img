@@ -1,6 +1,6 @@
-# Squeeze Image Compressor Implementation Plan
+# Squeeze: build plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Kept as a record of how this was built, task by task. Where it differs from the code, the code is right. The reasons for most changes are in [results/](results/).
 
 **Goal:** Build a private, in-browser batch image compressor whose compression core is a small WebAssembly module written in Blood.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.28, Clang and wasm-ld (20.1.8 on Windows, 23.1.8 or later in CI), TypeScript 7.1.2, Vite 8.4.6, Node 24, Playwright 1.66.1. Test only: sharp 0.35.6, pngjs 7.0.0, jpeg-js 0.4.4, ssim.js 5.0.1, fast-check 5.0.1, @axe-core/playwright 4.14.1.
 
-**Spec:** [2027-01-01-image-compressor-design.md](../specs/2027-01-01-image-compressor-design.md)
+**Spec:** [design.md](design.md)
 
 ## Global Constraints
 
@@ -63,7 +63,7 @@ WAVE 4  one agent                                              Task 17
 
 Rules for running it:
 
-- Each Wave 1 lane works in its own git worktree and branch (superpowers:using-git-worktrees), cut from the Gate 1 commit.
+- Each Wave 1 lane works in its own git worktree and branch, cut from the Gate 1 commit.
 - Shared files (`workspace.blood`, `core/src/main.blood`, `package.json`, `tsconfig.json`, `playwright.config.ts`, `src/core/codec.ts`, `src/engine/types.ts`) are frozen during Wave 1. A lane that needs a change stops and reports it.
 - Every task gets a fresh reviewer before it is merged. Merge order: C, D, B, A, E. Run `npm run check` after each merge.
 - Lanes A and B must read `docs/guide/language.md`, `ownership.md`, `traps.md` and `testing.md` at the v0.0.28 tag before writing code.
@@ -739,7 +739,7 @@ default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-
 - [ ] **Step 1: Measure** the module from CI. Record its gzip and Brotli size against the spec's rival table, and per-picture size, SSIM and time against sharp's palette PNG and MozJPEG. Include every loss.
 - [ ] **Step 2: Write the README:** what it does, how to check the privacy claim, what it can't do, how to build it, the numbers with their limits, and licences. Beside the size comparison, say that the rivals' modules do more.
 - [ ] **Step 3: Write the release checklist:** a real iPhone (24-megapixel photo, saving to Files, airplane mode), a real Android phone, the zip opened in Windows Explorer and macOS Finder, and a VoiceOver or NVDA pass.
-- [ ] **Step 4: Run the superpowers:verification-before-completion skill,** then a whole-project code review by a fresh agent.
+- [ ] **Step 4: Run every check again,** then have the whole project reviewed by someone who did not build it.
 - [ ] **Step 5: Commit** `docs: measured results and release checklist`
 - [ ] **Step 6: Ask the owner** about the final name and where to publish. The spec's research favours Cloudflare Pages, because GitHub Pages can't set security headers. Publish only on their yes.
 

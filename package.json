@@ -1,7 +1,25 @@
 {
   "name": "squeeze",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
+  "description": "Make pictures smaller in your browser. Nothing is uploaded.",
+  "license": "MIT",
+  "author": "Rafsan Islam",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rafsan619/bloody_img.git"
+  },
+  "bugs": "https://github.com/rafsan619/bloody_img/issues",
+  "keywords": [
+    "image-compression",
+    "png",
+    "jpeg",
+    "webp",
+    "webassembly",
+    "privacy",
+    "offline",
+    "blood-lang"
+  ],
   "type": "module",
   "scripts": {
     "build:core": "node scripts/build-core.mjs",
