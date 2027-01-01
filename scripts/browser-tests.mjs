@@ -13,8 +13,8 @@ const all = [];
 const walk = (suite, path) => {
   for (const spec of suite.specs ?? []) for (const t of spec.tests) {
     if (t.status !== 'unexpected' && t.status !== 'flaky') continue;
-    const error = (t.results.findLast((r) => r.errors?.length)?.errors ?? []).map((e) => e.message).join('\n---\n');
-    all.push(`${t.status}: ${[...path, spec.title].join(' > ')}\n${error.slice(0, 700)}`);
+    const tries = t.results.filter((r) => r.errors?.length).map((r) => `after ${r.duration} ms: ${r.errors.map((e) => e.message).join('\n---\n').slice(0, 450)}`);
+    all.push(`${t.status}: ${[...path, spec.title].join(' > ')}\n${tries.join('\n')}`);
   }
   for (const s of suite.suites ?? []) walk(s, [...path, s.title]);
 };

@@ -30,6 +30,15 @@ async function drop(page: Page, files: Drop[]): Promise<void> {
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
 const saveAll = (page: Page) => page.getByRole('button', { name: 'Save all as zip' });
 
+/** Waits for every picture. GitHub's Macs can be very slow, so if one never ends, this says what it was doing. */
+async function allDone(page: Page): Promise<void> {
+  const start = Date.now();
+  await expect(saveAll(page)).toBeEnabled({ timeout: 15_000 }).catch(async () => {
+    const rows = await page.getByRole('listitem').allInnerTexts().catch((e) => [String(e)]);
+    throw new Error(`Not done after ${Date.now() - start} ms: ${rows.map((r) => r.replace(/\s+/g, ' ')).join(' | ') || 'no rows'}`);
+  });
+}
+
 async function saved(page: Page, click: () => Promise<void>): Promise<{ name: string; bytes: Buffer }> {
   const [download] = await Promise.all([page.waitForEvent('download'), click()]) as [Download, void];
   return { name: download.suggestedFilename(), bytes: readFileSync((await download.path())!) };
@@ -68,7 +77,7 @@ test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 test('a photo, a screenshot and a text file', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'goose.jpg', from: 'photo-goose.jpg' }, { name: 'dark page.png', from: 'screen-dark.png' }, { name: 'notes.txt', text: 'hello' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   await expect(row(page, 'notes.txt')).toContainText('Not a picture we can open. Try JPEG, PNG or WebP.');
   await expect(row(page, 'dark page.png')).toContainText('90% less');
 
@@ -96,13 +105,13 @@ test('files with the same name all end up in the zip', async ({ page, browserNam
     const at = { x: box.x + 40, y: box.y + 40, data: { items: [], files: dirs, dragOperationsMask: 1 } };
     for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, ...at });
     await expect(page.getByRole('listitem')).toHaveCount(2);
-    await expect(saveAll(page)).toBeEnabled();
+    await allDone(page);
     expect([...unzip((await saved(page, () => saveAll(page).click())).bytes).keys()]).toEqual(['a/same-small.png', 'b/same-small.png']);
     expect((await saved(page, () => page.getByRole('button', { name: 'Save a/same.png' }).click())).name).toBe('same-small.png');
     await page.getByRole('button', { name: 'Clear list' }).click();
   }
   await drop(page, [{ name: 'IMG.png', from: 'screen-chart.png' }, { name: 'img.png', from: 'screen-form.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   const files = unzip((await saved(page, () => saveAll(page).click())).bytes);
   expect([...files.keys()]).toEqual(['IMG-small.png', 'img-small (2).png']);
   expect(files.get('img-small (2).png')!.equals(await expected('screen-form.png', 80))).toBe(true);
@@ -124,10 +133,10 @@ test('changing the quality halfway leaves no old result behind', async ({ page }
 test('changing the format changes the files', async ({ page, browserName }) => {
   await open(page);
   await drop(page, [{ name: 'chart.png', from: 'screen-chart.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   await page.getByLabel('Format').selectOption('webp');
   await expect(saveAll(page)).toBeDisabled();
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   const webp = await expected('screen-chart.png', 80, 'webp');
   expect(unzip((await saved(page, () => saveAll(page).click())).bytes).get('chart-small.webp')!.equals(webp)).toBe(true);
   // The test tool's Firefox never reports a WebP on its own as saved. On the release checklist.
@@ -140,7 +149,7 @@ test('changing the format changes the files', async ({ page, browserName }) => {
 test('a photo saved as PNG becomes a JPEG in one click, in the zip too', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'flowers.png', from: 'unseen-photo-text.png' }, { name: 'chart.png', from: 'screen-chart.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   const jpeg = await expected('unseen-photo-text.png', 80, 'jpeg');
   const one = await saved(page, () => page.getByRole('button', { name: 'Save as JPEG flowers.png' }).click());
   expect(one.name).toBe('flowers-small.jpg');
@@ -240,7 +249,7 @@ test('two quick clicks make one zip, with an address that is given back later', 
   });
   await open(page);
   await drop(page, [{ name: 'chart.png', from: 'screen-chart.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   await saveAll(page).dblclick();
   await page.getByRole('button', { name: 'Save chart.png' }).click();
   const state = () => page.evaluate(() => {
@@ -256,7 +265,7 @@ test('two quick clicks make one zip, with an address that is given back later', 
 test('Clear ends the workers', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'chart.png', from: 'screen-chart.png' }, { name: 'form.png', from: 'screen-form.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   await page.getByRole('button', { name: 'Clear list' }).click();
   await expect.poll(() => page.workers().length).toBe(0);
 });
@@ -264,7 +273,7 @@ test('Clear ends the workers', async ({ page }) => {
 test('private details are gone from what is saved', async ({ page }) => {
   await open(page);
   await drop(page, [{ name: 'gps.jpg', from: 'odd-gps.jpg' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   const { bytes } = await saved(page, () => page.getByRole('button', { name: 'Save gps.jpg' }).click());
   expect((await sharp(bytes).metadata()).exif).toBeUndefined();
   expect(bytes.includes('Test Person')).toBe(false);
@@ -284,7 +293,7 @@ test('nothing goes over the network once the page is ready', async ({ page }) =>
   const asked: string[] = [];
   page.on('request', (r) => { if (!/^(blob|data):/.test(r.url())) asked.push(r.url()); });
   await drop(page, [{ name: 'Łódź 東京.png', from: 'screen-chart.png' }, { name: 'goose.jpg', from: 'photo-goose.jpg' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   await saved(page, () => saveAll(page).click());
   expect(asked).toEqual([]);
 });
@@ -293,7 +302,7 @@ test('no worker starts before there is a picture', async ({ page }) => {
   await open(page);
   expect(page.workers()).toHaveLength(0);
   await drop(page, [{ name: 'chart.png', from: 'screen-chart.png' }]);
-  await expect(saveAll(page)).toBeEnabled();
+  await allDone(page);
   expect(page.workers().length).toBeGreaterThan(0);
 });
 
