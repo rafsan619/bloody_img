@@ -86,7 +86,8 @@ test.describe('starting', () => {
     await page.evaluate(() => {
       const dt = new DataTransfer();
       dt.items.add(new File(['x'], 'image.png', { type: 'image/png' }));
-      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+      // Not a ClipboardEvent: Firefox leaves the files out of one made by a script.
+      document.dispatchEvent(Object.defineProperty(new Event('paste', { bubbles: true }), 'clipboardData', { value: dt }));
     });
     await expect(row(page, 'image.png')).toBeVisible();
   });
@@ -526,7 +527,8 @@ test.describe('rows', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual(['4 pictures done, 5.9 MB smaller']);
   });
 
-  test('the summary is heard while Settings is open, and again when nothing changed', async ({ page }) => {
+  test('the summary is heard while Settings is open, and again when nothing changed', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium tells a test what screen readers hear');
     await page.setViewportSize({ width: 375, height: 700 });
     await open(page);
     await drop(page, [{ name: 'a.png', size: 2_000_000, plan: { after: 0.5, hold: 'saving' } }]);

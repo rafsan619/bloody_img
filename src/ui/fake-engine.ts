@@ -114,7 +114,7 @@ async function pretend(file: File, settings: Settings, { after = 0.4, scale = 1,
       canvas.getContext('2d')!.drawImage(picture, 0, 0, width, height);
       const blob = await canvas.convertToBlob({ type: `image/${kind}`, quality: 0.3 });
       if (blob.size <= size) { bytes.set(new Uint8Array(await blob.arrayBuffer())); break; }
-      if (width === 1 && height === 1) break;
+      if (width === 1 && height === 1) return { bytes: new Uint8Array(await blob.arrayBuffer()), kind, width, height, notes };
     }
     picture.close();
   }

@@ -13,7 +13,7 @@ let shown = 0;
 const walk = (suite, path) => {
   for (const spec of suite.specs ?? []) for (const t of spec.tests) {
     if (t.status !== 'unexpected' && t.status !== 'flaky') continue;
-    const error = t.results.find((r) => r.error)?.error.message ?? '';
+    const error = (t.results.findLast((r) => r.errors?.length)?.errors ?? []).map((e) => e.message).join('\n---\n');
     if (process.env.GITHUB_ACTIONS && shown++ < 9) console.log(`::${t.status === 'flaky' ? 'warning' : 'error'} title=${t.projectName} ${t.status}::${clean(`${[...path, spec.title].join(' > ')}\n${error}`)}`);
   }
   for (const s of suite.suites ?? []) walk(s, [...path, s.title]);

@@ -170,7 +170,8 @@ test('in a very small window the picture keeps its room and the rest scrolls', a
   await expect(page.getByRole('slider')).toBeInViewport({ ratio: 1 });
 });
 
-test('a batch that finishes behind the comparison is still announced', async ({ page }) => {
+test('a batch that finishes behind the comparison is still announced', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium tells a test what screen readers hear');
   await start(page);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

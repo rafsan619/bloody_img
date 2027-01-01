@@ -89,23 +89,26 @@ jobs:
         run: |
           npx vite build && mv dist site
           UI_TEST=1 npx vite build
-      - run: npx playwright install --with-deps chromium firefox
-      - name: Chromium and Firefox
-        run: node scripts/browser-tests.mjs chromium firefox
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: site, path: site, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: for-webkit
+          name: for-tests
           path: |
             dist
             build/release.wasm
 
-  # Playwright's WebKit is closest to Safari on a Mac.
-  webkit:
+  browsers:
     needs: linux
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, os: ubuntu-24.04 }
+          - { browser: firefox, os: ubuntu-24.04 }
+          - { browser: webkit, os: macos-15 } # on a Mac it is closest to Safari
+    name: ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,10 +116,9 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: for-webkit }
-      - run: npx playwright install webkit
-      - name: WebKit
-        run: node scripts/browser-tests.mjs webkit
+        with: { name: for-tests }
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node scripts/browser-tests.mjs ${{ matrix.browser }}
 
   fuzz:
     if: github.event_name == 'schedule'
@@ -129,7 +131,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: for-webkit }
+        with: { name: for-tests }
       - run: node --test test/engine/fuzz.test.ts
         env: { FUZZ_MINUTES: 10, CORE_WASM: build/release.wasm }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

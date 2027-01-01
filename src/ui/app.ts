@@ -44,6 +44,12 @@ export async function fontsReady(): Promise<void> {
 /** How long after the last change of a setting the pictures run again. */
 const SETTLE_MS = 300;
 
+/**
+ * The zip button rests at least this long. A small zip is made so fast that the
+ * second half of a double click would otherwise save it again.
+ */
+const ZIP_REST_MS = 900;
+
 /** A page that takes longer than this to load says so. */
 const SLOW_MS = 1000;
 
@@ -95,10 +101,11 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   const openSheet = () => { sheet.showModal(); placeLive(); };
   sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });   // a tap outside it
 
+  const SAVE_ALL = 'Save all as zip';
   const list = el('ul', { className: 'rows', attrs: { 'aria-label': 'Your pictures' } });
   const total = el('span', { className: 'total' });
   const failed = el('span', { className: 'failed' });
-  const saveAll = button('Save all as zip', () => void zipAll(), 'solid');
+  const saveAll = button(SAVE_ALL, () => void zipAll(), 'solid');
   const foot = el('footer', { className: 'foot', hidden: true },
     el('p', { className: 'sum' }, total, failed), button('Clear list', clear), saveAll);
   const live = el('p', { className: 'hush', attrs: { 'aria-live': 'polite' } });
@@ -135,6 +142,12 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   new ResizeObserver(() => {
     document.documentElement.style.setProperty('--foot', `${foot.offsetHeight}px`);
   }).observe(foot);
+
+  // Firefox measures rows only as they come near, and can stop a little short.
+  list.addEventListener('focusin', ({ target }) => requestAnimationFrame(() => {
+    const [item, line] = [target as Element, foot].map((e) => e.getBoundingClientRect());
+    if (item!.bottom > line!.top && item!.top < line!.bottom) (target as Element).scrollIntoView({ block: 'nearest' });
+  }));
 
   // ---- Taking files in
 
@@ -310,11 +323,15 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
     zipping = true;
     tell('');
     refresh();
+    const rest = new Promise((done) => setTimeout(done, ZIP_REST_MS));
     try {
       await saveZip(finished());
+      saveAll.textContent = 'Saved';
+      await rest;
     } catch (error) {
       tell(error instanceof RangeError ? TOO_MUCH_FOR_ZIP : COULD_NOT_ZIP);
     }
+    saveAll.textContent = SAVE_ALL;
     zipping = false;
     refresh();
   }
