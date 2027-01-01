@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.0, not yet published
+## 1.0.0, 1 January 2027
 
 The first version.
 

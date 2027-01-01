@@ -9,6 +9,7 @@
     "type": "git",
     "url": "git+https://github.com/rafsan619/bloodpix.git"
   },
+  "homepage": "https://rafsan619.github.io/bloodpix/",
   "bugs": "https://github.com/rafsan619/bloodpix/issues",
   "keywords": [
     "image-compression",

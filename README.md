@@ -1,6 +1,9 @@
 <p align="center">
-  <img src="docs/images/banner.webp" alt="Bloodpix: smaller pictures, made in your browser. Ten screenshots went from 1,459 KB to 425 KB." width="100%">
+  <a href="https://rafsan619.github.io/bloodpix/"><img src="docs/images/banner.webp" alt="Bloodpix: smaller pictures, made in your browser. Ten screenshots went from 1,459 KB to 425 KB." width="100%"></a>
 </p>
+
+<h3 align="center"><a href="https://rafsan619.github.io/bloodpix/">Open Bloodpix</a></h3>
+<p align="center">Free, no account, nothing to install.</p>
 
 <p align="center">
   <a href="https://github.com/rafsan619/bloodpix/actions/workflows/check.yml"><img src="https://github.com/rafsan619/bloodpix/actions/workflows/check.yml/badge.svg" alt="Checks"></a>
@@ -35,7 +38,7 @@
 
 Plenty of sites say your files stay with you. Here you can see for yourself:
 
-1. Open the page and let it load.
+1. Open [the page](https://rafsan619.github.io/bloodpix/) and let it load.
 2. Turn on airplane mode.
 3. Drop some pictures. They still get smaller.
 
