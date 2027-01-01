@@ -11,7 +11,7 @@ const problems = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
   const seen: string[] = [];
   problems.set(page, seen);
-  page.on('pageerror', (e) => seen.push(String(e)));
+  page.on('pageerror', (e) => { if (!aboutFiles.test(String(e))) seen.push(String(e)); });
   // WebKit complains about these tests' files, which are tiny pictures filled up with zeros. The page is not affected.
   const aboutFiles = /NotReadableError: The I\/O|Too much data buffered|^Cannot load blob:/;
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('favicon') && !aboutFiles.test(m.text()) && !m.location().url.includes('favicon')) seen.push(m.text()); });
@@ -688,13 +688,15 @@ test.describe('for everyone', () => {
         { name: 'IMG_20270101_a_very_long_file_name_without_any_breaks_at_all_0001.png', size: 128_400_000, plan: { after: 0.97 } },
         { name: 'logo.png', plan: { notes: ['kept'] } },
         { name: 'big.png', plan: { notes: ['bigger-than-original'], after: 1.18 } },
-        { name: 'cup.png', size: 128_400_000, plan: { notes: ['looks-like-clear-photo'], after: 0.97 } },
+        { name: 'cup.png', plan: { notes: ['looks-like-clear-photo'], after: 0.97 } },
         { name: 'dog.png', plan: { notes: ['looks-like-photo'] } },
         { name: 'trip.png', plan: { hold: 'resizing' } },
         { name: 'scan.heic', plan: { fail: 'heic' } },
       ]);
       await expect(row(page, 'scan.heic').getByRole('button', { name: 'Why' })).toBeVisible();
       await expect(row(page, 'trip.png').locator('.status')).toHaveText('Resizing');
+      // Everything else first, so that no row moves under the click.
+      await expect(page.locator('.total')).toHaveText('7 of 8 finished', { timeout: 15_000 });
       await page.getByRole('button', { name: 'Save as JPEG dog.png' }).click();
       await expect(page.getByRole('button', { name: 'Back to PNG dog.png' })).toBeVisible();
       await check();

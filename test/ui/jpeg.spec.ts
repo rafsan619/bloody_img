@@ -37,6 +37,19 @@ test('one click changes that picture only, and saves it', async ({ page }) => {
   expect(reruns).toEqual([]);
 });
 
+test('on a small phone, there and back', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page, '?phone=1');
+  await drop(page, [{ name: 'chart.png' }, { name: 'dog.png', plan: photo }]);
+  await expect(page.getByRole('button', { name: 'Save all as zip' })).toBeEnabled();
+  const names = downloads(page);
+  await button(page, 'Save as JPEG').click();
+  await expect(button(page, 'Back to PNG')).toBeVisible();
+  await expect.poll(() => names).toEqual(['dog-small.jpg']);
+  await button(page, 'Back to PNG').click();
+  await expect(button(page, 'Save as JPEG')).toBeVisible();
+});
+
 test('Back to PNG is instant', async ({ page }) => {
   const names = await start(page);
   const before = await row(page, 'dog.png').locator('.after').textContent();
