@@ -555,6 +555,15 @@ test.describe('rows', () => {
     await expect(page.locator('.app > [aria-live]')).toHaveCount(1);
   });
 
+  test('only a long list skips rows away from the screen', async ({ page }) => {
+    await open(page);
+    const skips = () => page.locator('.row').first().evaluate((e) => getComputedStyle(e).getPropertyValue('content-visibility'));
+    await drop(page, Array.from({ length: 60 }, (_, i) => ({ name: `${i}.png` })));
+    expect(await skips()).toBe('visible');
+    await drop(page, [{ name: 'one more.png' }]);
+    expect(await skips()).toBe('auto');
+  });
+
   test('500 rows: small thumbnails, all released when the list is cleared', async ({ page }) => {
     await page.addInitScript(() => {
       const live = new Map<string, number>();

@@ -194,10 +194,12 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 1.5rem; hei
   align-items: center;
   align-content: center;
   padding: .75rem .375rem .75rem 0;
-  /* Rows away from the screen cost nothing to lay out or paint. */
-  content-visibility: auto;
   contain-intrinsic-size: auto 6.75rem;
 }
+/* In a long list, rows away from the screen cost nothing to lay out or paint.
+   Not in a short one: their height is a guess until they come near, and when it
+   is wrong Safari moves the page, perhaps in the middle of a click. */
+.rows:has(> :nth-child(61)) > .row { content-visibility: auto; }
 .row:focus-visible { outline-offset: -3px; }
 .row + .row { border-top: 1px solid var(--line); }
 
