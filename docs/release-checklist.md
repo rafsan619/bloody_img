@@ -15,6 +15,7 @@ Automatic checks cover Chromium, Firefox and WebKit on computers. These need a p
 - [ ] iPhone, Safari: open the page, turn on airplane mode, compress; then close it, open it again and compress
 - [ ] Android, Chrome: the same four
 - [ ] Safari on a Mac: drop a folder, compare, save all
+- [ ] Firefox: save one picture as WebP. It should be saved, not only opened in a tab
 
 ## Other programs
 

@@ -1,7 +1,15 @@
 /* A photographer's light table: cool, bright and flat. Pictures sit in white
    slide mounts. No shadows, no gradients. */
 
-@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+/* Rarer letters are added by ui/fonts.ts. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+20-7E, U+A0-AC, U+AE-B4, U+B6-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2009, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
+}
 
 /* Only the basic letters and digits: Anybody writes the name and sizes, never
    file names. This file carries the width axis, 50% to 150%. */
@@ -144,7 +152,17 @@ noscript { display: block; padding: var(--edge); }
 .field label { font-weight: 650; }
 .field output { font-variant-numeric: tabular-nums; }
 .ends { display: flex; justify-content: space-between; font-size: .9375rem; }
-select { width: 100%; padding: 0 .5rem; background: var(--mount); color: var(--ink); font-weight: 400; }
+/* Safari ignores the height of a menu it draws itself, which is too low for a
+   finger. So the arrow is ours: two small triangles. */
+select {
+  appearance: none;
+  width: 100%;
+  padding: 0 2.25rem 0 .75rem;
+  background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) right 1.2rem center / .45rem .4rem no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) right .75rem center / .45rem .4rem no-repeat, var(--mount);
+  color: var(--ink);
+  font-weight: 400;
+}
+@media (forced-colors: active) { select { appearance: auto; } }
 
 input[type=range] { appearance: none; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer; }
 /* Drawn as a border: systems that set their own colours drop backgrounds. */

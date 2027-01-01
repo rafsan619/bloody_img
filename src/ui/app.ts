@@ -3,6 +3,7 @@ import type { JobEvents, Limits, Settings } from '../engine/types.ts';
 import { openCompare } from './compare.ts';
 import { COULD_NOT_LOAD, COULD_NOT_ZIP, failedText, spokenText, TOO_MUCH_FOR_ZIP, TOO_OLD, tooManyFiles, totalText, type Tally } from './copy.ts';
 import { el } from './dom.ts';
+import { fontsReady } from './fonts.ts';
 import { openHowToCheck } from './how-to-check.ts';
 import { collectFiles, type Incoming } from './intake.ts';
 import { canRerun, createRowView, isBusy, isReady, type Finished, type Row, type RowView } from './list.ts';
@@ -26,19 +27,6 @@ export interface Engine {
   /** Nothing more is coming for now: give back what memory it can. */
   rest(): void;
   events: JobEvents | null;
-}
-
-/** The longest anyone waits for fonts before the page works without them. */
-const FONTS_MS = 3000;
-
-/**
- * Settles once every font file is in, whichever letters it holds. Otherwise a
- * file name with, say, a Polish letter would fetch one more file after pictures
- * have arrived. A font that fails or is slow never locks people out.
- */
-export async function fontsReady(): Promise<void> {
-  const all = Promise.allSettled([...document.fonts].map((font) => font.load()));
-  await Promise.race([all, new Promise((done) => setTimeout(done, FONTS_MS))]);
 }
 
 /** How long after the last change of a setting the pictures run again. */

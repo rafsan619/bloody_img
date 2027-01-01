@@ -64,9 +64,9 @@ for (const [where, headers] of [['only the page’s own policy', false], ['a hos
       await page.evaluate(async (url) => {
         const img = new Image();
         await new Promise((done) => { img.onload = img.onerror = done; img.src = `${url}?img`; });
-        navigator.sendBeacon?.(`${url}?beacon`, 'x');
+        try { navigator.sendBeacon?.(`${url}?beacon`, 'x'); } catch {}
         try { new WebSocket(url.replace('http', 'ws')); } catch {}
-        new EventSource(`${url}?events`);
+        try { new EventSource(`${url}?events`); } catch {}   // Safari refuses at once
         import(/* @vite-ignore */ `${url}?import`).catch(() => {});
         for (const [tag, set] of [
           ['script', { src: '?script' }], ['iframe', { src: '?frame' }], ['video', { src: '?video' }], ['embed', { src: '?embed' }],
@@ -75,8 +75,10 @@ for (const [where, headers] of [['only the page’s own policy', false], ['a hos
         ] as const) {
           const e = Object.assign(document.createElement(tag), set) as unknown as Record<string, string>;
           const at = 'src' in set ? 'src' : 'href';
-          e[at] = url + (set as unknown as Record<string, string>)[at];
-          document.head.append(e as unknown as Node);
+          try {
+            e[at] = url + (set as unknown as Record<string, string>)[at];
+            document.head.append(e as unknown as Node);
+          } catch {}
         }
         try { new Worker(`${url}?worker`).onerror = (e) => e.preventDefault(); } catch {}
         // A worker of someone else's making, from data that is already here.

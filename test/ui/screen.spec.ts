@@ -12,7 +12,8 @@ test.beforeEach(({ page }) => {
   const seen: string[] = [];
   problems.set(page, seen);
   page.on('pageerror', (e) => seen.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('favicon') && !m.location().url.includes('favicon')) seen.push(m.text()); });
+  // WebKit's test build sometimes reports a made-up file as unreadable, with no effect on the page.
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|NotReadableError: The I\/O/.test(m.text()) && !m.location().url.includes('favicon')) seen.push(m.text()); });
 });
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 

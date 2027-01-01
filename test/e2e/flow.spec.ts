@@ -121,16 +121,20 @@ test('changing the quality halfway leaves no old result behind', async ({ page }
   for (const n of names) expect(files.get(`${n}-small.png`)!.equals(await expected(`screen-${n}.png`, 40)), n).toBe(true);
 });
 
-test('changing the format changes the files', async ({ page }) => {
+test('changing the format changes the files', async ({ page, browserName }) => {
   await open(page);
   await drop(page, [{ name: 'chart.png', from: 'screen-chart.png' }]);
   await expect(saveAll(page)).toBeEnabled();
   await page.getByLabel('Format').selectOption('webp');
   await expect(saveAll(page)).toBeDisabled();
   await expect(saveAll(page)).toBeEnabled();
+  const webp = await expected('screen-chart.png', 80, 'webp');
+  expect(unzip((await saved(page, () => saveAll(page).click())).bytes).get('chart-small.webp')!.equals(webp)).toBe(true);
+  // The test tool's Firefox never reports a WebP on its own as saved. On the release checklist.
+  if (browserName === 'firefox') return;
   const { name, bytes } = await saved(page, () => page.getByRole('button', { name: 'Save chart.png' }).click());
   expect(name).toBe('chart-small.webp');
-  expect(bytes.equals(await expected('screen-chart.png', 80, 'webp'))).toBe(true);
+  expect(bytes.equals(webp)).toBe(true);
 });
 
 test('a crash loses one picture, and trying it again works', async ({ page }) => {
