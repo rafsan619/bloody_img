@@ -660,8 +660,16 @@ test.describe('for everyone', () => {
     await expect(page.locator('.total')).toContainText('12 pictures');
     const save = page.getByRole('button', { name: /^Saved? 6\.png$/ });
     const line = (await page.locator('.foot').boundingBox())!.y;
-    await save.evaluate((e, line) => scrollBy(0, e.getBoundingClientRect().top - line + 14), line);
-    await page.waitForTimeout(200);
+    // Again until it stays: Safari moves the page when rows it skipped turn out taller.
+    await expect.poll(async () => {
+      const off = await save.evaluate((e, line) => {
+        const by = e.getBoundingClientRect().top - line + 14;
+        scrollBy(0, by);
+        return Math.abs(by);
+      }, line);
+      await page.waitForTimeout(150);
+      return off;
+    }).toBeLessThan(2);
     const box = (await save.boundingBox())!;
     expect(box.y).toBeLessThan(line - 8);
     expect(box.y + box.height).toBeGreaterThan(line + 8);

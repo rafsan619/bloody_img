@@ -50,6 +50,20 @@ test('on a small phone, there and back', async ({ page }) => {
   await expect(button(page, 'Save as JPEG')).toBeVisible();
 });
 
+test('far down a list on a small phone, every click counts', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page, '?phone=1');
+  await drop(page, [...Array.from({ length: 9 }, (_, i) => ({ name: `${i}.png`, plan: i % 2 ? {} : photo })), { name: 'dog.png', plan: photo }, { name: 'last.png' }]);
+  await expect(page.getByRole('button', { name: 'Save all as zip' })).toBeEnabled();
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => scrollTo(0, 0));
+    await button(page, 'Save as JPEG').click();
+    await expect(button(page, 'Back to PNG')).toBeVisible();
+    await button(page, 'Back to PNG').click();
+    await expect(button(page, 'Save as JPEG')).toBeVisible();
+  }
+});
+
 test('Back to PNG is instant', async ({ page }) => {
   const names = await start(page);
   const before = await row(page, 'dog.png').locator('.after').textContent();
