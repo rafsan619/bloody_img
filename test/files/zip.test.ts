@@ -42,6 +42,13 @@ async function unpacks(of: typeof files, unpack: (zip: string, out: string) => v
 
 const windows = process.platform === 'win32';
 
+test('names are not marked as coming from DOS, which would garble them on Linux', async () => {
+  const zip = await zipBytes();
+  const at = zip.readUInt32LE(zip.length - 22 + 16);
+  assert.equal(zip[at + 5], 3);
+  assert.equal((zip.readUInt32LE(at + 38) >>> 16).toString(8), '100644');
+});
+
 test('zip opens with unzip, every name and byte intact', { skip: windows }, async () => {
   await unpacks(files, (zip, out) => execFileSync('unzip', ['-qq', zip, '-d', out], { stdio: 'pipe' }));
 });

@@ -1,10 +1,20 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { writeServiceWorker } from './scripts/sw-files.mjs';
 
 // The test page starts the screen with a pretend engine. It is built only for
 // tests, so it can never end up on the real site.
 const pages = ['index.html', ...(process.env.UI_TEST === '1' ? ['test/ui/screen.html'] : [])];
+
+/** Everything the site is made from has to travel with its licence. */
+function licences(): string {
+  const fonts = [['Anybody', 'anybody'], ['Atkinson Hyperlegible Next', 'atkinson-hyperlegible-next']] as const;
+  return [
+    readFileSync('THIRD-PARTY-NOTICES.md', 'utf8'),
+    `## Blood\n\n${readFileSync('vendor/image/LICENSE', 'utf8')}`,
+    ...fonts.map(([name, folder]) => `## ${name} (font)\n\n${readFileSync(`node_modules/@fontsource-variable/${folder}/LICENSE`, 'utf8')}`),
+  ].join('\n\n');
+}
 
 /**
  * Puts the security policy into the page too, for hosts that can't send
@@ -22,7 +32,10 @@ function privacy(): Plugin {
         { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' },
       ]),
     },
-    closeBundle: () => writeServiceWorker('dist'),
+    closeBundle() {
+      writeFileSync('dist/licences.txt', licences());
+      writeServiceWorker('dist');
+    },
   };
 }
 

@@ -9,6 +9,10 @@ const MAX_FILES = 65_534;
 const MAX_BYTES = 0xfffffffe;
 const UTF8_NAMES = 0x0800;
 const DATE_1980_01_01 = 0x0021;
+/** Says "made on Unix". Marked as DOS, `unzip` on Linux garbles every name that isn't plain English. */
+const MADE_ON_UNIX = (3 << 8) | 20;
+/** An ordinary file that its owner can change and everyone can read, as Unix writes it. */
+const ORDINARY_FILE = 0o100644 * 0x10000;
 const LOCAL = 30, CENTRAL = 46, END = 22;
 
 /** A record of little-endian fields, followed by the file name. */
@@ -48,8 +52,8 @@ export async function makeZip(files: { path: string; blob: Blob }[]): Promise<Bl
       [14, 4, crc], [18, 4, size], [22, 4, size], [26, 2, name.length],
     ]);
     directory.push(record(CENTRAL, name, [
-      [0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, UTF8_NAMES], [14, 2, DATE_1980_01_01],
-      [16, 4, crc], [20, 4, size], [24, 4, size], [28, 2, name.length], [42, 4, offset],
+      [0, 4, 0x02014b50], [4, 2, MADE_ON_UNIX], [6, 2, 20], [8, 2, UTF8_NAMES], [14, 2, DATE_1980_01_01],
+      [16, 4, crc], [20, 4, size], [24, 4, size], [28, 2, name.length], [38, 4, ORDINARY_FILE], [42, 4, offset],
     ]));
     parts.push(local as Uint8Array<ArrayBuffer>, blob);
     offset += local.length + size;

@@ -83,6 +83,10 @@ test('How to check says only what is true', async ({ page }) => {
   await expect(dialog).toContainText('it blocked its own connections before taking any picture');
   await expect(dialog).toContainText('extensions');
   await expect(dialog).not.toContainText(/impossible|guarantee|never leak/i);
+  const [licences] = await Promise.all([page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Licences' }).click()]);
+  await expect(licences.locator('body')).toContainText('SIL OPEN FONT LICENSE');
+  for (const name of ['libdeflate', 'image-rs', 'Anybody', 'Atkinson', 'Blood']) await expect(licences.locator('body')).toContainText(name);
+  await licences.close();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();

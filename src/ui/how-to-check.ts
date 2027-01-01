@@ -14,7 +14,7 @@ export function openHowToCheck(locked: boolean, opener: HTMLElement): void {
       el('li', { textContent: 'Drop your pictures. They still get smaller, because the work is done here and not on a server.' })),
     ...(locked ? [el('p', { textContent: 'Once this page had loaded, it blocked its own connections before taking any picture. That lasts until you close it or load it again.' })] : []),
     el('p', { textContent: "What we can't control: browser extensions can see the pages you visit. If that worries you, use a private window, where most of them are off." }),
-    el('p', { className: 'start' }, close));
+    el('p', { className: 'start' }, close, el('a', { href: 'licences.txt', target: '_blank', rel: 'noopener', textContent: 'Licences' })));
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => { dialog.remove(); opener.focus(); });

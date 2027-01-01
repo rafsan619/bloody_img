@@ -75,7 +75,8 @@ jobs:
         run: |
           set -o pipefail
           CORE_WASM=build/release.wasm npm run -s test:node 2>&1 | tee node.log || {
-            grep -E '^✖' node.log | sort -u | head -20 | sed 's/^/::error title=Node test::/'; exit 1; }
+            # Everything after the summary of failures, as one note: GitHub shows only ten per step.
+            echo "::error title=Node tests::$(sed -n '/failing tests/,$p' node.log | head -60 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"; exit 1; }
           echo "::notice title=Node tests::$(grep -E '^ℹ (pass|fail|skipped)' node.log | tr '\n' ' ')"
 
       - name: Gate 1
