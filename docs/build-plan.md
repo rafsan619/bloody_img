@@ -1,4 +1,4 @@
-# Squeeze: build plan
+# Bloodpix: build plan
 
 > Kept as a record of how this was built, task by task. Where it differs from the code, the code is right. The reasons for most changes are in [results/](results/).
 
@@ -72,7 +72,7 @@ Rules for running it:
 
 ```
 workspace.blood                 members and compiler pin
-core/package.blood              the "squeeze" package
+core/package.blood              the "bloodpix" package
 core/src/main.blood             exported functions only (T2, T11)
 core/src/turn.blood             EXIF orientation (T2)
 core/src/png_out.blood          palette and truecolour PNG writers (T4)
@@ -134,7 +134,7 @@ Workspace { members: ["core", "core/examples/palette_try", "vendor/image"], tool
 
 // core/package.blood
 Package {
-    name: "squeeze"
+    name: "bloodpix"
     src: "src"
     caps: []
     deps: [Dep { name: "image" }]
@@ -146,7 +146,7 @@ Package {
     name: "palette_try"
     src: "src"
     caps: []
-    deps: [Dep { name: "squeeze" }, Dep { name: "image" }]
+    deps: [Dep { name: "bloodpix" }, Dep { name: "image" }]
     ffi: Ffi { symbols: ["sqt_*"] }
 }
 ```
@@ -158,8 +158,8 @@ Package {
 - [ ] **Step 5: Write the failing tests**
 
 ```blood
-namespace squeeze.tests
-test "abi version" { assert squeeze.sq_abi() == 1 }
+namespace bloodpix.tests
+test "abi version" { assert bloodpix.sq_abi() == 1 }
 ```
 
 ```ts
@@ -172,12 +172,12 @@ test('module asks for nothing', async () => {
 });
 ```
 
-Run: `blood test squeeze` and `node --test test/core/`. Expected: both FAIL (no `sq_abi`, no `build/core.wasm`).
+Run: `blood test bloodpix` and `node --test test/core/`. Expected: both FAIL (no `sq_abi`, no `build/core.wasm`).
 
 - [ ] **Step 6: Implement** `@export("sq_abi") pub fn sq_abi() -> u32` in `core/src/main.blood`, and `scripts/build-core.mjs`, which runs exactly:
 
 ```sh
-blood build squeeze --emit cdylib --target wasm32-unknown-unknown --opt z -o build/core.wasm
+blood build bloodpix --emit cdylib --target wasm32-unknown-unknown --opt z -o build/core.wasm
 ```
 
 - [ ] **Step 7: Run `npm run build:core` and `npm run check`.** Expected: PASS. Not yet known: whether Clang 20.1.8 on Windows builds this target, since Blood's own wasm tests use Clang 23. If the Windows build fails for a Windows-only reason, stop and tell the owner about the fallback: turn on virtualisation in the BIOS, install WSL2 with Ubuntu 24.04, and use the Linux release.
@@ -309,7 +309,7 @@ Run: `npm run check`. Expected: FAIL.
 - Produces:
 
 ```blood
-namespace squeeze.png_out
+namespace bloodpix.png_out
 pub struct Indexed { w: u32, h: u32, palette: Vec<u32>, indices: Vec<u8> }   // palette entries: r | g<<8 | b<<16 | a<<24
 pub fn write_indexed(ix: view Indexed, level: u8) -> Option<Vec<u8>>          // .None if empty, over 256 colours, or an index is out of range
 pub fn write_truecolour(img: view image.Image, level: u8) -> Vec<u8>
@@ -325,9 +325,9 @@ pub fn level_for(pixels: u64) -> u8                                           //
   - `truecolour round trip`: opaque and see-through pictures decode exactly; opaque ones use colour type 2.
   - Property test with `std.Tape`: any size from 1 to 40 per side and any palette of 1 to 256 round-trips.
 
-- [ ] **Step 2: Run `blood test squeeze`.** Expected: FAIL.
+- [ ] **Step 2: Run `blood test bloodpix`.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Chunk layout: signature, IHDR, PLTE, tRNS if needed, one IDAT, IEND. Each chunk is length, type, data, then `std.hash.crc32` of type plus data, all big-endian. Pack pixels with the leftmost in the highest bits and use filter byte 0 on every row. Compress with `std.compress.deflate.deflate_zlib_level`. For truecolour, use `image.png.filter_row(row, above, rgb, mut out)`. Do not use `image.png.compress_rows`: it skips matching on photo-like data.
-- [ ] **Step 4: Run `blood test squeeze`.** Expected: PASS.
+- [ ] **Step 4: Run `blood test bloodpix`.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(core): palette and truecolour PNG writers`
 
 ### Task 5 (Lane A): Choosing the colours
@@ -336,13 +336,13 @@ pub fn level_for(pixels: u64) -> u8                                           //
 - Create: `core/src/palette.blood`, `core/src/palette_tests.blood`
 
 **Interfaces:**
-- Consumes: `squeeze.png_out.Indexed`
+- Consumes: `bloodpix.png_out.Indexed`
 - Produces:
 
 ```blood
-namespace squeeze.palette
+namespace bloodpix.palette
 pub struct Palette { colours: Vec<u32>, error: u64 }     // error in thousandths of mean squared error per channel
-pub fn exact(img: view image.Image) -> Option<squeeze.png_out.Indexed>   // .None above 256 colours
+pub fn exact(img: view image.Image) -> Option<bloodpix.png_out.Indexed>   // .None above 256 colours
 pub fn max_error(quality: u32) -> u64                    // the spec's table, straight-line between steps
 pub fn choose(img: view image.Image, limit: u64) -> Option<Palette>      // smallest palette within limit; .None if 256 colours miss it
 pub fn distance(a: u32, b: u32) -> u32
@@ -358,7 +358,7 @@ pub fn distance(a: u32, b: u32) -> u32
   - `noise is refused`: 128 by 128 random RGB at quality 99 gives `.None`.
   - `same input, same palette`: two runs are identical.
 
-- [ ] **Step 2: Run `blood test squeeze`.** Expected: FAIL.
+- [ ] **Step 2: Run `blood test bloodpix`.** Expected: FAIL.
 - [ ] **Step 3: Implement**, in this order. Sources: Wu 1991 (variance splitting), Lloyd (k-means).
 
   1. Work in premultiplied RGBA: `p = (c * a + 127) / 255`.
@@ -371,7 +371,7 @@ pub fn distance(a: u32, b: u32) -> u32
   8. Convert back from premultiplied with rounding. Keep opaque pictures at alpha 255 and reserve one exact transparent entry when needed.
 
   Keep tables on the heap: the wasm stack is 1 MiB.
-- [ ] **Step 4: Run `blood test squeeze`.** Expected: PASS.
+- [ ] **Step 4: Run `blood test bloodpix`.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(core): choose a reduced palette for a quality target`
 
 ### Task 6 (Lane A): Applying the colours
@@ -381,14 +381,14 @@ pub fn distance(a: u32, b: u32) -> u32
 - Modify: `core/examples/palette_try/src/main.blood` (add `sqt_palette`, used only for tuning)
 
 **Interfaces:**
-- Consumes: `squeeze.palette.{Palette, distance}`, `squeeze.png_out.Indexed`
+- Consumes: `bloodpix.palette.{Palette, distance}`, `bloodpix.png_out.Indexed`
 - Produces:
 
 ```blood
-namespace squeeze.palette_map
+namespace bloodpix.palette_map
 pub fn is_flat(img: view image.Image) -> bool            // at least half the pixels equal their left neighbour
-pub fn apply(img: view image.Image, pal: view squeeze.palette.Palette, dither: u32) -> squeeze.png_out.Indexed   // dither 0-16
-pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image
+pub fn apply(img: view image.Image, pal: view bloodpix.palette.Palette, dither: u32) -> bloodpix.png_out.Indexed   // dither 0-16
+pub fn to_image(ix: view bloodpix.png_out.Indexed) -> image.Image
 ```
 
 - [ ] **Step 1: Write the failing tests**
@@ -398,9 +398,9 @@ pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image
   - `is_flat`: true for a two-colour block picture, false for random noise.
   - `to_image` gives back exactly the palette colours, at the right size.
 
-- [ ] **Step 2: Run `blood test squeeze`.** Expected: FAIL.
+- [ ] **Step 2: Run `blood test bloodpix`.** Expected: FAIL.
 - [ ] **Step 3: Implement.** For each palette entry, list the others by distance. Start from the previous pixel's match, `s`, and walk the neighbours of `s`. Stop when `distance(s, neighbour) >= 4 * distance(pixel, s)`. Keep that limit fixed for the whole walk: tightening it as better matches turn up can miss the true nearest (Orchard, 1991). Dither with Floyd-Steinberg (7, 3, 5, 1 sixteenths), alternating direction each row, with `i16` errors in sixteenths kept for two rows only. Clamp every adjusted channel to 0-255 before searching.
-- [ ] **Step 4: Run `blood test squeeze`.** Expected: PASS.
+- [ ] **Step 4: Run `blood test bloodpix`.** Expected: PASS.
 - [ ] **Step 5: Tune once.** On the ten `screen-*.png`, compare dithering at 0, 8, 10 and 16, and the quality 80 limit at 8,000, 10,310 and 13,000. Record size and SSIM in `docs/results/palette-tuning.md`. Change the table or the default strength (10, or 0 when `is_flat`) only if that file shows a clear gain, and update the spec to match.
 - [ ] **Step 6: Commit** `feat(core): map and dither pictures to a palette`
 
@@ -410,7 +410,7 @@ pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image
 - Create: `core/src/jpeg_opt.blood`, `core/src/jpeg_opt_tests.blood`
 
 **Interfaces:**
-- Produces: `namespace squeeze.jpeg_opt`, `pub fn optimise(jpeg: [u8]) -> Option<Vec<u8>>`. It accepts only the layout Blood's own encoder writes (JFIF, 2 DQT, SOF0 with 3 components, 4 DHT, one SOS with no restart markers) and returns `.None` for anything else.
+- Produces: `namespace bloodpix.jpeg_opt`, `pub fn optimise(jpeg: [u8]) -> Option<Vec<u8>>`. It accepts only the layout Blood's own encoder writes (JFIF, 2 DQT, SOF0 with 3 components, 4 DHT, one SOS with no restart markers) and returns `.None` for anything else.
 
 - [ ] **Step 1: Write the failing tests**
   - `pixels do not change`: gradient, noise, flat and checkerboard pictures of 1x1, 8x8, 17x33 and 200x150, at qualities 1, 50, 80 and 100, in 4:2:0 and 4:4:4. `image.decode` of the result equals `image.decode` of the input, byte for byte.
@@ -421,7 +421,7 @@ pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image
   - `other files are refused`: a progressive JPEG, a PNG, an empty input and a JPEG cut short all give `.None` with no trap.
   - Property test: any random bytes give `.None` or `.Some`, never a trap.
 
-- [ ] **Step 2: Run `blood test squeeze`.** Expected: FAIL.
+- [ ] **Step 2: Run `blood test bloodpix`.** Expected: FAIL.
 - [ ] **Step 3: Implement**, reading the scan twice.
 
   1. Walk the scan with the four tables found in the file's own DHT segments, skipping `FF 00` stuffing, and count each DC and AC symbol per table. Luma has four blocks per unit in 4:2:0 and one in 4:4:4.
@@ -429,7 +429,7 @@ pub fn to_image(ix: view squeeze.png_out.Indexed) -> image.Image
   3. Write the headers unchanged except for the four new DHT segments, then re-code the scan. Copy the extra magnitude bits as they are. Stuff `00` after every `FF`, and pad the last byte with ones.
   4. If the result is not smaller, return a copy of the input.
 
-- [ ] **Step 4: Run `blood test squeeze`.** Expected: PASS.
+- [ ] **Step 4: Run `blood test bloodpix`.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(core): fit JPEG code tables to each picture`
 
 ### Task 8 (Lane C): File types and metadata

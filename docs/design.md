@@ -1,11 +1,11 @@
-# Squeeze: design
+# Bloodpix: design
 
-**Status:** built. Written before the code, and kept up to date where measurements changed a decision. "Squeeze" is a working name.
+**Status:** built. Written before the code, and kept up to date where measurements changed a decision.
 **Checked against:** Blood v0.0.28, on 1 January 2027.
 
 ## In plain words
 
-Squeeze is a web page. You drop pictures on it and get smaller ones back. The pictures never leave your device. The part that does the shrinking is written in Blood and runs inside the browser.
+Bloodpix is a web page. You drop pictures on it and get smaller ones back. The pictures never leave your device. The part that does the shrinking is written in Blood and runs inside the browser.
 
 It should be best at one thing: **making PNG screenshots and graphics much smaller**. Photos (JPEG) and WebP also work, but they are not where it wins.
 
@@ -139,7 +139,7 @@ Compression starts as soon as pictures arrive. There is no Start button. Default
 ```
 COMPUTER
 +----------------------------------------------------------------+
-| Squeeze        Your pictures stay on this device  [How to check]|
+| Bloodpix       Your pictures stay on this device [How to check]|
 +----------------------------------------------+-----------------+
 | Drop pictures or folders here, or [Choose]   | Quality      80 |
 +----------------------------------------------+ smaller --o- finer
@@ -154,7 +154,7 @@ COMPUTER
 
 PHONE
 +------------------------+
-| Squeeze       Settings |
+| Bloodpix      Settings |
 | [ Choose pictures ]    |
 | [img] beach.jpg        |
 | 4.2 MB  1.1 MB         |

@@ -24,7 +24,7 @@ function privacy(): Plugin {
   const policy = readFileSync('public/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)![1]!
     .replace(/;\s*frame-ancestors [^;]*/, '');   // only allowed as a header
   return {
-    name: 'squeeze-privacy',
+    name: 'bloodpix-privacy',
     apply: 'build',
     transformIndexHtml: {
       order: 'post',

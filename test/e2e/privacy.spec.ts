@@ -192,7 +192,7 @@ test.describe('offline', () => {
     await Promise.all([page.waitForEvent('load'), update.click()]);
     await expect(page.locator('.app.ready')).toBeVisible();
     await expect(page.locator('.update')).toBeHidden();
-    expect(await page.evaluate(() => caches.keys())).toEqual(['squeeze / fffffffffffffff1']);
+    expect(await page.evaluate(() => caches.keys())).toEqual(['bloodpix / fffffffffffffff1']);
   });
 
   test('Reload works in a second tab as well', async ({ page, context }) => {
@@ -235,11 +235,11 @@ test.describe('offline', () => {
     site = await serve({ folder: '/one/' });
     await open(page);
     await stored(page);
-    await page.evaluate(() => caches.open('squeeze /two/ 1'));
+    await page.evaluate(() => caches.open('bloodpix /two/ 1'));
     site.swap.set('sw.js', readFileSync('dist/sw.js', 'utf8').replace(/const VERSION = '[0-9a-f]+'/, "const VERSION = 'fffffffffffffff3'"));
     await open(page);
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()]);
-    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['squeeze /two/ 1', 'squeeze /one/ fffffffffffffff3']);
+    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['bloodpix /two/ 1', 'bloodpix /one/ fffffffffffffff3']);
   });
 
   test('the emergency file gets people out of a broken version', async ({ page }) => {

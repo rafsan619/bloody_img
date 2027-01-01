@@ -88,7 +88,7 @@ test('a photo, a screenshot and a text file', async ({ page }) => {
   expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', 1920, 1277]);
 
   const all = await saved(page, () => saveAll(page).click());
-  expect(all.name).toBe('squeezed-pictures.zip');
+  expect(all.name).toBe('bloodpix-pictures.zip');
   const files = unzip(all.bytes);
   expect([...files.keys()]).toEqual(['goose-small.jpg', 'dark page-small.png']);
   expect(files.get('dark page-small.png')!.equals(await expected('screen-dark.png', 80))).toBe(true);
@@ -309,14 +309,14 @@ test('no worker starts before there is a picture', async ({ page }) => {
 test('says so when it could not load', async ({ page }) => {
   await page.route('**/*.wasm', (r) => r.abort());
   await page.goto('/');
-  await expect(page.locator('.notice')).toHaveText("Squeeze couldn't load. Check your connection, then reload the page.");
+  await expect(page.locator('.notice')).toHaveText("Bloodpix couldn't load. Check your connection, then reload the page.");
   await expect(page.getByRole('button', { name: /^Choose/ })).toBeDisabled();
 });
 
 test('says so when the browser is too old', async ({ page }) => {
   await page.addInitScript(() => { delete (window as { WebAssembly?: unknown }).WebAssembly; });
   await page.goto('/');
-  await expect(page.locator('.notice')).toHaveText('This browser is too old for Squeeze. Update it, or try another one.');
+  await expect(page.locator('.notice')).toHaveText('This browser is too old for Bloodpix. Update it, or try another one.');
 });
 
 test('a slow start says so', async ({ page }) => {

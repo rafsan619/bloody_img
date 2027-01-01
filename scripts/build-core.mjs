@@ -26,7 +26,7 @@ const build = (name, file) => new Promise((resolve) => {
     resolve(code ?? 1);
   });
 });
-const codes = await Promise.all([build('squeeze', out), build('palette_try', 'build/try.wasm')]);
+const codes = await Promise.all([build('bloodpix', out), build('palette_try', 'build/try.wasm')]);
 const failed = codes.find((code) => code !== 0);
 if (failed !== undefined) process.exit(failed);
 

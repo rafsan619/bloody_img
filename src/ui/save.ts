@@ -3,7 +3,7 @@ import { outName, uniqueNames } from '../files/names.ts';
 import { makeZip } from '../files/zip.ts';
 import type { Finished } from './list.ts';
 
-const ZIP_NAME = 'squeezed-pictures.zip';
+const ZIP_NAME = 'bloodpix-pictures.zip';
 /** Browsers don't say when they have finished with an address, so it is kept for a while. */
 const KEEP_MS = 60_000;
 

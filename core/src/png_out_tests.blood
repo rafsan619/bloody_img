@@ -1,4 +1,4 @@
-namespace squeeze.png_out.tests
+namespace bloodpix.png_out.tests
 
 const CAPS: image.Caps = image.Caps { max_pixels: 1_000_000, max_chunks: 100 }
 
@@ -10,12 +10,12 @@ fn solid_colours(count: u32) -> Vec<u32> {
 }
 
 /// A picture that uses every colour in turn.
-fn cycling(w: u32, h: u32, move palette: Vec<u32>) -> squeeze.png_out.Indexed {
+fn cycling(w: u32, h: u32, move palette: Vec<u32>) -> bloodpix.png_out.Indexed {
     let count = palette.len()
     let total = w.to_u64() * h.to_u64()
     let indices: Vec<u8> = Vec.with_capacity_u8(total)
     for i in 0..total { indices.push((i % count).to_u8()) }
-    squeeze.png_out.Indexed { w, h, palette: move palette, indices: move indices }
+    bloodpix.png_out.Indexed { w, h, palette: move palette, indices: move indices }
 }
 
 fn find_chunk(png: [u8], name: [u8]) -> Option<[u8]> {
@@ -29,8 +29,8 @@ fn find_chunk(png: [u8], name: [u8]) -> Option<[u8]> {
 }
 
 /// Saves, opens and compares every pixel with its palette colour.
-fn survives(ix: view squeeze.png_out.Indexed) -> bool {
-    let .Some(png) = squeeze.png_out.write_indexed(ix, 9) else { return false }
+fn survives(ix: view bloodpix.png_out.Indexed) -> bool {
+    let .Some(png) = bloodpix.png_out.write_indexed(ix, 9) else { return false }
     let img = try { image.decode(png, CAPS)? } catch { _ => return false }
     if img.w != ix.w || img.h != ix.h { return false }
     for i in 0..ix.indices.len() {
@@ -40,7 +40,7 @@ fn survives(ix: view squeeze.png_out.Indexed) -> bool {
 }
 
 fn depth_and_type(colours: u32) -> (u8, u8) {
-    let .Some(png) = squeeze.png_out.write_indexed(cycling(16, 16, solid_colours(colours)), 9) else { return (0, 0) }
+    let .Some(png) = bloodpix.png_out.write_indexed(cycling(16, 16, solid_colours(colours)), 9) else { return (0, 0) }
     let .Some(head) = find_chunk(png, b"IHDR") else { return (0, 0) }
     (head[8], head[9])
 }
@@ -67,27 +67,27 @@ test "odd widths survive" {
 test "see-through colours come first" {
     let palette: Vec<u32> = [0xff01_0203u32, 0x8004_0506, 0xff07_0809, 0x0000_0000]
     let ix = cycling(5, 4, move palette)
-    let .Some(png) = squeeze.png_out.write_indexed(ix, 9) else { assert false; return }
+    let .Some(png) = bloodpix.png_out.write_indexed(ix, 9) else { assert false; return }
     let .Some(trns) = find_chunk(png, b"tRNS") else { assert false; return }
     assert trns.len() == 2
     assert survives(ix)
 }
 
 test "no tRNS when solid" {
-    let .Some(png) = squeeze.png_out.write_indexed(cycling(5, 4, solid_colours(4)), 9) else { assert false; return }
+    let .Some(png) = bloodpix.png_out.write_indexed(cycling(5, 4, solid_colours(4)), 9) else { assert false; return }
     assert find_chunk(png, b"PLTE") is .Some(_)
     assert find_chunk(png, b"tRNS") is .None
 }
 
 test "bad input" {
     let palette = solid_colours(4)
-    assert squeeze.png_out.write_indexed(cycling(20, 20, solid_colours(257)), 9) is .None
-    assert squeeze.png_out.write_indexed(squeeze.png_out.Indexed { w: 1, h: 1, palette: [], indices: [0u8] }, 9) is .None
-    assert squeeze.png_out.write_indexed(squeeze.png_out.Indexed { w: 2, h: 1, palette: palette.clone(), indices: [0u8, 5] }, 9) is .None
+    assert bloodpix.png_out.write_indexed(cycling(20, 20, solid_colours(257)), 9) is .None
+    assert bloodpix.png_out.write_indexed(bloodpix.png_out.Indexed { w: 1, h: 1, palette: [], indices: [0u8] }, 9) is .None
+    assert bloodpix.png_out.write_indexed(bloodpix.png_out.Indexed { w: 2, h: 1, palette: palette.clone(), indices: [0u8, 5] }, 9) is .None
     // The first index past the end, a missing pixel, and no pixels.
-    assert squeeze.png_out.write_indexed(squeeze.png_out.Indexed { w: 2, h: 1, palette: palette.clone(), indices: [0u8, 4] }, 9) is .None
-    assert squeeze.png_out.write_indexed(squeeze.png_out.Indexed { w: 2, h: 2, palette: palette.clone(), indices: [0u8, 1, 2] }, 9) is .None
-    assert squeeze.png_out.write_indexed(squeeze.png_out.Indexed { w: 0, h: 1, palette: move palette, indices: [] }, 9) is .None
+    assert bloodpix.png_out.write_indexed(bloodpix.png_out.Indexed { w: 2, h: 1, palette: palette.clone(), indices: [0u8, 4] }, 9) is .None
+    assert bloodpix.png_out.write_indexed(bloodpix.png_out.Indexed { w: 2, h: 2, palette: palette.clone(), indices: [0u8, 1, 2] }, 9) is .None
+    assert bloodpix.png_out.write_indexed(bloodpix.png_out.Indexed { w: 0, h: 1, palette: move palette, indices: [] }, 9) is .None
 }
 
 /// Every channel changes, and alpha is `a` plus a little.
@@ -108,7 +108,7 @@ test "truecolour clears hidden colours" {
     let img = shaded(9, 6, false)
     let hidden: u64 = 0
     for i in 0..54u64 { if i % 3 == 0 { img.pixels[i * 4 + 3] = 0; img.pixels[i * 4] = 200 } }
-    let back = try { image.decode(squeeze.png_out.write_truecolour(img, 6), CAPS)? } catch { _ => { assert false; return } }
+    let back = try { image.decode(bloodpix.png_out.write_truecolour(img, 6), CAPS)? } catch { _ => { assert false; return } }
     let right = true
     for i in 0..54u64 {
         let c = std.bytes.load_u32_le(img.pixels, i * 4)
@@ -120,7 +120,7 @@ test "truecolour clears hidden colours" {
 }
 
 fn same_after_saving(img: view image.Image, colour_type: u8) -> bool {
-    let png = squeeze.png_out.write_truecolour(img, 6)
+    let png = bloodpix.png_out.write_truecolour(img, 6)
     let .Some(head) = find_chunk(png, b"IHDR") else { return false }
     let back = try { image.decode(png, CAPS)? } catch { _ => return false }
     head[8] == 8 && head[9] == colour_type && back.w == img.w && back.h == img.h && std.bytes.eq(back.pixels, img.pixels)
@@ -133,9 +133,9 @@ test "truecolour round trip" {
 }
 
 test "level drops for big pictures" {
-    assert squeeze.png_out.level_for(1) == 9
-    assert squeeze.png_out.level_for(4_000_000) == 9
-    assert squeeze.png_out.level_for(4_000_001) == 6
+    assert bloodpix.png_out.level_for(1) == 9
+    assert bloodpix.png_out.level_for(4_000_000) == 9
+    assert bloodpix.png_out.level_for(4_000_001) == 6
 }
 
 test "any palette picture round-trips" (seed: u64, mut t: std.Tape) {
@@ -151,5 +151,5 @@ test "any palette picture round-trips" (seed: u64, mut t: std.Tape) {
         let step = t.pick(count)
         for x in 0..w.to_u64() { indices.push(((from + x * step) % count).to_u8()) }
     }
-    assert survives(squeeze.png_out.Indexed { w, h, palette: move palette, indices: move indices })
+    assert survives(bloodpix.png_out.Indexed { w, h, palette: move palette, indices: move indices })
 }

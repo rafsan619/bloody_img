@@ -1,5 +1,5 @@
 /// Nearest palette colour, by the neighbour-list method of Orchard (1991).
-namespace squeeze.palette_near
+namespace bloodpix.palette_near
 
 @inline
 priv fn scale(c: u32, a: u32) -> u32 { (c * a + 127) / 255 }

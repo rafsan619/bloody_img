@@ -1,4 +1,4 @@
-namespace squeeze.turn
+namespace bloodpix.turn
 
 /// Turn a picture so it looks upright, given its EXIF orientation (1 to 8).
 /// Any other number gives `.None`.

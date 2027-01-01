@@ -1,6 +1,6 @@
 # How it works, and what went wrong on the way
 
-Squeeze makes pictures smaller inside your browser. This page explains how, for anyone who is curious. You don't need to know anything about image formats.
+Bloodpix makes pictures smaller inside your browser. This page explains how, for anyone who is curious. You don't need to know anything about image formats.
 
 ## Why screenshots shrink so much
 
@@ -8,7 +8,7 @@ A PNG can describe a picture in two ways. Usually it stores every pixel as its o
 
 The catch is that the list holds at most 256 colours. A screenshot can easily have 10,000, mostly from the soft edges of letters. So the real work is choosing 256 or fewer that nobody can tell from the originals.
 
-Browsers can already save smaller JPEGs on their own. None of them can do this for PNG. That gap is why Squeeze exists.
+Browsers can already save smaller JPEGs on their own. None of them can do this for PNG. That gap is why Bloodpix exists.
 
 ## Choosing the colours
 
@@ -44,15 +44,15 @@ The fixed test damages files evenly, skips any that come out unchanged, and coun
 
 ## Photos
 
-JPEG already throws away what eyes miss, so there is less to gain. Squeeze saves the picture with Blood's encoder, which matches the usual library pixel for pixel, and then rewrites its code tables.
+JPEG already throws away what eyes miss, so there is less to gain. Bloodpix saves the picture with Blood's encoder, which matches the usual library pixel for pixel, and then rewrites its code tables.
 
-A JPEG writes common patterns in short codes and rare ones in long codes, a bit like Morse. Most encoders use one general table for every picture. Squeeze counts what this picture really uses and makes a table to fit. Files get 1 to 6% smaller, and not one pixel changes.
+A JPEG writes common patterns in short codes and rare ones in long codes, a bit like Morse. Most encoders use one general table for every picture. Bloodpix counts what this picture really uses and makes a table to fit. Files get 1 to 6% smaller, and not one pixel changes.
 
 ## Erased, but still there
 
 When someone erases part of a picture to make it see-through, many programs keep the old colours and only mark them as invisible. Anyone with the file can bring them back.
 
-Squeeze wipes those colours. If a file would have been returned unchanged because it was already small, it is saved again when it still holds something like that. [SECURITY.md](../SECURITY.md) lists the two kinds of files where this does not happen.
+Bloodpix wipes those colours. If a file would have been returned unchanged because it was already small, it is saved again when it still holds something like that. [SECURITY.md](../SECURITY.md) lists the two kinds of files where this does not happen.
 
 ## Keeping the promise about privacy
 

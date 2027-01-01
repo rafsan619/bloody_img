@@ -16,7 +16,7 @@ export async function drop(page: Page, files: Drop[]): Promise<void> {
     const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
     for (const f of files) {
-      if (f.plan) window.squeeze.engine.plans[f.name] = f.plan;
+      if (f.plan) window.bloodpix.engine.plans[f.name] = f.plan;
       const all = new Uint8Array(f.size ?? 10_000);
       all.set(bytes);
       dt.items.add(new File([all], f.name, { type: 'image/png' }));

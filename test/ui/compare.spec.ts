@@ -16,7 +16,7 @@ async function start(page: Page, scale = 1): Promise<void> {
   });
   await open(page);
   await page.evaluate(({ photo, scale }) => {
-    window.squeeze.engine.plans['goose.jpg'] = { after: 0.4, scale };
+    window.bloodpix.engine.plans['goose.jpg'] = { after: 0.4, scale };
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(atob(photo), (c) => c.charCodeAt(0))], 'goose.jpg', { type: 'image/jpeg' }));
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
@@ -123,7 +123,7 @@ test('a resized result lines up with its original', async ({ page }) => {
 test('kept pictures have nothing to compare', async ({ page }) => {
   await open(page);
   await page.evaluate(() => {
-    window.squeeze.engine.plans['logo.png'] = { notes: ['kept'], after: 1 };
+    window.bloodpix.engine.plans['logo.png'] = { notes: ['kept'], after: 1 };
     const dt = new DataTransfer();
     dt.items.add(new File(['x'], 'logo.png'));
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
@@ -137,7 +137,7 @@ async function startWith(page: Page, file: string): Promise<void> {
   await open(page);
   const data = readFileSync(new URL(`../corpus/${file}`, import.meta.url)).toString('base64');
   await page.evaluate(({ data, file }) => {
-    window.squeeze.engine.plans[file] = { after: 1 };
+    window.bloodpix.engine.plans[file] = { after: 1 };
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], file, { type: 'image/png' }));
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
@@ -176,13 +176,13 @@ test('a batch that finishes behind the comparison is still announced', async ({ 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.evaluate(() => {
-    window.squeeze.engine.plans['late.png'] = { after: 0.5, hold: 'saving' };
+    window.bloodpix.engine.plans['late.png'] = { after: 0.5, hold: 'saving' };
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(1_000_000)], 'late.png'));
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   await page.getByRole('button', { name: 'Compare goose.jpg' }).click();
-  await page.evaluate(() => window.squeeze.engine.release('late.png'));
+  await page.evaluate(() => window.bloodpix.engine.release('late.png'));
   await expect.poll(async () => (await heard(page)).some((t) => /^2 pictures done, .+ smaller$/.test(t))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

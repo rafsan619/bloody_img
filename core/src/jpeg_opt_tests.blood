@@ -1,4 +1,4 @@
-namespace squeeze.jpeg_opt
+namespace bloodpix.jpeg_opt
 
 priv enum Look { Noise, Flat, NoisyGradient }
 

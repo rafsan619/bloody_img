@@ -5,7 +5,7 @@ import { drop, open, row } from './helpers.ts';
 const photo = { notes: ['looks-like-photo' as const], after: 0.6 };
 const button = (page: Page, text: string, name = 'dog.png') => page.getByRole('button', { name: `${text} ${name}`, exact: true });
 const calls = (page: Page) => page.evaluate(() => {
-  const { added, reruns, cancelled } = window.squeeze.engine;
+  const { added, reruns, cancelled } = window.bloodpix.engine;
   return { added, reruns, cancelled };
 });
 const settle = (page: Page) => page.waitForTimeout(500);
@@ -106,14 +106,14 @@ test('choosing a format for all of them includes this one', async ({ page }) => 
 
 test('moving a setting away and back while it runs still saves it, once', async ({ page }) => {
   const names = await start(page);
-  await page.evaluate(() => { window.squeeze.engine.plans['dog.png']!.hold = 'saving'; });
+  await page.evaluate(() => { window.bloodpix.engine.plans['dog.png']!.hold = 'saving'; });
   await button(page, 'Save as JPEG').click();
   await expect(row(page, 'dog.png').locator('.status')).toHaveText('Saving');
   await page.evaluate(() => {
     const quality = document.querySelector<HTMLInputElement>('#quality')!;
     const to = (v: string) => { quality.value = v; quality.dispatchEvent(new Event('input')); };
     to('50');
-    window.squeeze.engine.release('dog.png');
+    window.bloodpix.engine.release('dog.png');
     setTimeout(() => to('80'), 150);   // its JPEG is ready by now, for 80
   });
   await expect.poll(() => names).toEqual(['dog-small.jpg']);
@@ -123,7 +123,7 @@ test('moving a setting away and back while it runs still saves it, once', async 
 
 test('Cancel, or a second click, never loses the PNG', async ({ page }) => {
   const names = await start(page);
-  await page.evaluate(() => { window.squeeze.engine.plans['dog.png']!.hold = 'saving'; });
+  await page.evaluate(() => { window.bloodpix.engine.plans['dog.png']!.hold = 'saving'; });
   await button(page, 'Save as JPEG').dblclick();
   await expect(row(page, 'dog.png').locator('.status')).toHaveText('Saving');
   expect((await calls(page)).cancelled).toEqual([]);
@@ -137,11 +137,11 @@ test('Cancel, or a second click, never loses the PNG', async ({ page }) => {
 
 test('when it fails, trying again saves it, and the PNG can still be had', async ({ page }) => {
   const names = await start(page);
-  await page.evaluate(() => { window.squeeze.engine.plans['dog.png']!.fail = 'crashed'; });
+  await page.evaluate(() => { window.bloodpix.engine.plans['dog.png']!.fail = 'crashed'; });
   await button(page, 'Save as JPEG').click();
   await expect(row(page, 'dog.png').locator('.status')).toHaveText("Couldn't finish this one. Try it again on its own.");
   await expect(button(page, 'Back to PNG')).toBeVisible();
-  await page.evaluate(() => { delete window.squeeze.engine.plans['dog.png']!.fail; });
+  await page.evaluate(() => { delete window.bloodpix.engine.plans['dog.png']!.fail; });
   await button(page, 'Try again').click();
   await expect.poll(() => names).toEqual(['dog-small.jpg']);
   await button(page, 'Back to PNG').click();

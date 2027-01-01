@@ -22,6 +22,6 @@ pub fn sqt_jpeg(rgba: [u8], w: u32, h: u32, quality: u32, small_colour: u32, mut
 /// Runs `optimise`. Returns the length, or 0 for `.None`.
 @export("sqt_optimise")
 pub fn sqt_optimise(jpeg: [u8], mut out: [u8]) -> u32 {
-    let .Some(made) = squeeze.jpeg_opt.optimise(jpeg) else { return 0 }
+    let .Some(made) = bloodpix.jpeg_opt.optimise(jpeg) else { return 0 }
     hand_over(made, mut out)
 }

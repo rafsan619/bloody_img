@@ -69,7 +69,7 @@ jobs:
           size=$(node scripts/size.mjs build/release.wasm --max-gzip 300000) # on its own line, so that too big stops here
           echo "::notice title=Module::$size"
       - run: blood check
-      - run: blood test squeeze --engine vm
+      - run: blood test bloodpix --engine vm
       - run: npx tsc
 
       - name: Node tests

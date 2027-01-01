@@ -107,13 +107,13 @@ export function startApp(root: HTMLElement, engine: Engine, lock: () => Promise<
   const howToCheck = button('How to check', () => { openHowToCheck(locked, howToCheck); placeLive(); }, 'link');
   const update = el('p', { className: 'update', hidden: true });
 
-  const letters = [...'Squeeze'].map((c) => el('span', { textContent: c }));
+  const letters = [...'Bloodpix'].map((c) => el('span', { textContent: c }));
   const mark = el('span', { className: 'mark', attrs: { 'aria-hidden': 'true' } }, ...letters);
   root.classList.add('app');
   root.classList.toggle('phone', engine.phone);
   root.replaceChildren(
     el('header', { className: 'head' },
-      el('h1', { attrs: { 'aria-label': 'Squeeze' } }, mark),
+      el('h1', { attrs: { 'aria-label': 'Bloodpix' } }, mark),
       settingsButton,
       el('p', { className: 'private' }, 'Your pictures stay on this device', howToCheck)),
     update,

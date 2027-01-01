@@ -19,21 +19,21 @@ struct Tried { bytes: Vec<u8> = [], colours: u32 = 0, error: u32 = 0, dither: u3
 
 priv fn attempt(img: view image.Image, limit: u32, dither: u32, step: u32) -> Tried {
     if step == 4 {
-        let level = squeeze.png_out.level_for(img.pixels.len() / 4)
-        return Tried { bytes: squeeze.png_out.write_truecolour(img, level) }
+        let level = bloodpix.png_out.level_for(img.pixels.len() / 4)
+        return Tried { bytes: bloodpix.png_out.write_truecolour(img, level) }
     }
     if step == 5 {
-        let .Some(ix) = squeeze.palette.exact(img) else { return Tried {} }
-        return Tried { colours: ix.palette.len().to_u32(), bytes: squeeze.png_out.write_indexed(ix, 9) ?? [] }
+        let .Some(ix) = bloodpix.palette.exact(img) else { return Tried {} }
+        return Tried { colours: ix.palette.len().to_u32(), bytes: bloodpix.png_out.write_indexed(ix, 9) ?? [] }
     }
-    let .Some(pal) = squeeze.palette.choose(img, limit.to_u64()) else { return Tried {} }
-    let strength = if dither <= 16 { dither } else { squeeze.palette_map.strength_for(img) }
+    let .Some(pal) = bloodpix.palette.choose(img, limit.to_u64()) else { return Tried {} }
+    let strength = if dither <= 16 { dither } else { bloodpix.palette_map.strength_for(img) }
     let done = Tried { colours: pal.colours.len().to_u32(), error: pal.error.to_u32(), dither: strength }
     if step == 1 { return done }
-    let ix = squeeze.palette_map.apply(img, pal, strength)
+    let ix = bloodpix.palette_map.apply(img, pal, strength)
     if step == 2 { return done }
-    let level = squeeze.png_out.level_for(ix.indices.len())
-    done.bytes = squeeze.png_out.write_indexed(ix, level) ?? []
+    let level = bloodpix.png_out.level_for(ix.indices.len())
+    done.bytes = bloodpix.png_out.write_indexed(ix, level) ?? []
     done
 }
 

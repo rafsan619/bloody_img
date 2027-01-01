@@ -14,7 +14,7 @@ export const STAGES: Record<Stage | 'waiting', string> = {
 
 export const NOW_JPEG = 'Changed to JPEG.';
 
-export const WHY_HEIC = 'Of the main browsers, only Safari can open HEIC, and reading a picture that way can change its colours slightly. So Squeeze leaves it alone.';
+export const WHY_HEIC = 'Of the main browsers, only Safari can open HEIC, and reading a picture that way can change its colours slightly. So Bloodpix leaves it alone.';
 
 const oneDecimal = (n: number) => n.toFixed(1).replace(/\.0$/, '');
 
@@ -96,8 +96,8 @@ export function tooManyFiles(phone: boolean, max: number): string {
   return `${max} at a time${phone ? ' on phones' : ''}. Drop the rest when these are done.`;
 }
 
-export const COULD_NOT_LOAD = "Squeeze couldn't load. Check your connection, then reload the page.";
-export const TOO_OLD = 'This browser is too old for Squeeze. Update it, or try another one.';
+export const COULD_NOT_LOAD = "Bloodpix couldn't load. Check your connection, then reload the page.";
+export const TOO_OLD = 'This browser is too old for Bloodpix. Update it, or try another one.';
 export const TOO_MUCH_FOR_ZIP = 'Too much for one zip. Save the pictures one by one.';
 export const COULD_NOT_ZIP = "Couldn't make the zip. Close other tabs, then try again.";
 

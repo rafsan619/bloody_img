@@ -5,7 +5,7 @@ const FILES = {};
 
 // Other copies may live on the same address, so each one minds only its own.
 const SCOPE = new URL('./', location).pathname;
-const MINE = `squeeze ${SCOPE} `;
+const MINE = `bloodpix ${SCOPE} `;
 const STORE = MINE + VERSION;
 const PATHS = new Set(Object.keys(FILES).map((f) => new URL(f, location).pathname));
 

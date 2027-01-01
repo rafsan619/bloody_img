@@ -1,4 +1,4 @@
-namespace squeeze.png_out
+namespace bloodpix.png_out
 
 /// A picture of up to 256 colours. Each colour is r | g<<8 | b<<16 | a<<24.
 pub struct Indexed { w: u32, h: u32, palette: Vec<u32>, indices: Vec<u8> }

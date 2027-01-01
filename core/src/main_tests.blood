@@ -1,8 +1,8 @@
-namespace squeeze.tests
+namespace bloodpix.tests
 
 const CAPS: image.Caps = image.Caps { max_pixels: 1_000_000, max_chunks: 100 }
 
-test "abi version" { assert squeeze.sq_abi() == 1 }
+test "abi version" { assert bloodpix.sq_abi() == 1 }
 
 /// 24 by 16. The left third is fully clear, over red that can't be seen.
 fn erased(colours: u32) -> image.Image {
@@ -23,8 +23,8 @@ fn erased(colours: u32) -> image.Image {
 /// Wipes, saves, checks the method, photo mark and colours, and opens the result again.
 fn saved(img: view image.Image, format: u32, quality: u32, method: u8, photo: bool, colours: u64) -> Option<image.Image> {
     let opened = image.Image { w: img.w, h: img.h, pixels: img.pixels.clone() }
-    let _ = squeeze.clear_hidden(mut opened)
-    let .Ok(made) = squeeze.encode_any(opened, format, quality) else { return .None }
+    let _ = bloodpix.clear_hidden(mut opened)
+    let .Ok(made) = bloodpix.encode_any(opened, format, quality) else { return .None }
     if made.method != method || made.photo != photo || made.colours != colours { return .None }
     try { .Some(image.decode(made.bytes, CAPS)?) } catch { _ => .None }
 }
@@ -77,21 +77,21 @@ fn pixels(colours: [u32]) -> image.Image {
 
 test "only several hidden colours can show what was erased" {
     let img = pixels([0xff00_0001, 0x00ff_ffff, 0xff00_0002, 0x00ff_ffff])
-    assert !squeeze.clear_hidden(mut img).several
+    assert !bloodpix.clear_hidden(mut img).several
     assert img.pixels[4] == 0
-    assert !squeeze.clear_hidden(mut img).several
+    assert !bloodpix.clear_hidden(mut img).several
     let img = pixels([0x00ff_ffff, 0xff00_0001, 0x00ff_fffe])
-    assert squeeze.clear_hidden(mut img).several
+    assert bloodpix.clear_hidden(mut img).several
     assert img.pixels[0] == 0 && img.pixels[8] == 0 && img.pixels[4] == 1
     let img = pixels([0x0100_0001, 0x0100_0002])
-    assert !squeeze.clear_hidden(mut img).several
+    assert !bloodpix.clear_hidden(mut img).several
 }
 
 test "one pixel that is not solid makes a picture see-through" {
     let img = pixels([0xff00_0001, 0xffff_ffff, 0xff00_0000])
-    assert !squeeze.clear_hidden(mut img).see_through
+    assert !bloodpix.clear_hidden(mut img).see_through
     let img = pixels([0xff00_0001, 0xfeff_ffff, 0xff00_0000])
-    assert squeeze.clear_hidden(mut img).see_through
+    assert bloodpix.clear_hidden(mut img).see_through
     let img = pixels([0xff00_0001, 0xff00_0002, 0x00ff_ffff])
-    assert squeeze.clear_hidden(mut img).see_through
+    assert bloodpix.clear_hidden(mut img).see_through
 }

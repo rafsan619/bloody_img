@@ -33,7 +33,7 @@ priv fn decode_raster_verified(bytes: [u8], header: Header, move raster: Raster,
         .Jpeg(frame) => jpeg.decode_frame(bytes, header, move frame, caps, JpegOptions {})?,
         .Vp8(frame) => vp8_decode(bytes, header, frame, rendering)?,
         .Vp8L(frame) => webp_lossless(bytes, header, frame)?,
-        // squeeze: only PNG, JPEG and WebP are opened. See ORIGIN.md.
+        // bloodpix: only PNG, JPEG and WebP are opened. See ORIGIN.md.
         .Bmp | .Qoi | .Ppm { .. } | .Gif | .Tga | .Tiff => fail Error.Unsupported,
     }
 }

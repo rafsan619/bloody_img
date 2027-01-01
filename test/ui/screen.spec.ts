@@ -21,7 +21,7 @@ test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 const stretch = (page: Page, selector: string) =>
   page.locator(selector).evaluate((e) => parseFloat(getComputedStyle(e).fontStretch));
 const calls = (page: Page) => page.evaluate(() => {
-  const { added, reruns, cancelled } = window.squeeze.engine;
+  const { added, reruns, cancelled } = window.bloodpix.engine;
   return { added, reruns, cancelled };
 });
 
@@ -333,7 +333,7 @@ test.describe('settings', () => {
     await drop(page, [{ name: 'a.png', size: 100_000, plan: { after: 0.5 } }]);
     await page.clock.runFor(2000);
     await expect(row(page, 'a.png').locator('.after')).toContainText('50 KB');
-    await page.evaluate(() => { window.squeeze.engine.plans['a.png'] = { after: 0.25, hold: 'saving' }; });
+    await page.evaluate(() => { window.bloodpix.engine.plans['a.png'] = { after: 0.25, hold: 'saving' }; });
 
     const slider = page.getByRole('slider', { name: 'Quality' });
     await slider.focus();
@@ -349,7 +349,7 @@ test.describe('settings', () => {
     await expect(row(page, 'a.png').locator('.status')).toHaveText('Saving');
     await expect(row(page, 'a.png').locator('.after')).toContainText('50 KB');
 
-    await page.evaluate(() => window.squeeze.engine.release('a.png'));
+    await page.evaluate(() => window.bloodpix.engine.release('a.png'));
     await page.clock.runFor(100);
     await expect(row(page, 'a.png').locator('.after')).toContainText('25 KB');
     expect((await calls(page)).reruns).toHaveLength(1);
@@ -407,7 +407,7 @@ test.describe('rows', () => {
     await expect(row(page, 'trip.png').locator('.status')).toHaveText('Cancelled.');
     expect((await calls(page)).cancelled).toEqual(['trip.png']);
     await expect(page.getByRole('button', { name: 'Try again trip.png' })).toBeFocused();
-    await page.evaluate(() => { window.squeeze.engine.plans['trip.png'] = {}; });
+    await page.evaluate(() => { window.bloodpix.engine.plans['trip.png'] = {}; });
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: 'Save trip.png' })).toBeVisible();
   });
@@ -416,7 +416,7 @@ test.describe('rows', () => {
     await open(page);
     await drop(page, [{ name: 'bad.png', plan: { fail: 'crashed' } }, { name: 'good.png' }]);
     await expect(page.getByRole('button', { name: 'Save good.png' })).toBeVisible();
-    await page.evaluate(() => { window.squeeze.engine.plans['bad.png'] = {}; });
+    await page.evaluate(() => { window.bloodpix.engine.plans['bad.png'] = {}; });
     await page.getByRole('button', { name: 'Try again bad.png' }).click();
     await expect(page.getByRole('button', { name: 'Save bad.png' })).toBeVisible();
   });
@@ -427,7 +427,7 @@ test.describe('rows', () => {
     await expect(page.getByRole('button', { name: 'Save done.png' })).toBeVisible();
     await page.getByRole('button', { name: 'Cancel gone.png' }).click();
     await page.evaluate(() => {
-      const { events } = window.squeeze.engine;
+      const { events } = window.bloodpix.engine;
       const result = { bytes: new Uint8Array(1), kind: 'png' as const, width: 1, height: 1, notes: [] };
       events!.onStage(1, 'resizing');
       events!.onDone(1, result);
@@ -474,8 +474,8 @@ test.describe('rows', () => {
     await drop(page, [{ name: 'a.png' }, { name: 'bad.png', plan: { hold: 'opening' } }]);
     await page.getByRole('button', { name: 'Cancel bad.png' }).focus();
     await page.evaluate(() => {
-      window.squeeze.engine.plans['bad.png']!.fail = 'damaged';
-      window.squeeze.engine.events!.onFail(2, 'damaged');
+      window.bloodpix.engine.plans['bad.png']!.fail = 'damaged';
+      window.bloodpix.engine.events!.onFail(2, 'damaged');
     });
     await expect(row(page, 'bad.png').locator('.status')).toHaveText("This file is damaged and can't be opened.");
     await expect(row(page, 'bad.png')).toBeFocused();
@@ -510,10 +510,10 @@ test.describe('rows', () => {
     await page.getByRole('button', { name: 'Save a.png' }).click();
     const all = page.getByRole('button', { name: 'Save all as zip' });
     await expect(all).toBeDisabled();
-    await page.evaluate(() => window.squeeze.engine.release('c.png'));
+    await page.evaluate(() => window.bloodpix.engine.release('c.png'));
     await all.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { saves: string[] }).saves))
-      .toEqual(['a-small.png', 'squeezed-pictures.zip']);
+      .toEqual(['a-small.png', 'bloodpix-pictures.zip']);
   });
 
   test('the batch is announced once, when it is done', async ({ page }) => {
@@ -537,8 +537,8 @@ test.describe('rows', () => {
     await open(page);
     await drop(page, [{ name: 'a.png', size: 2_000_000, plan: { after: 0.5, hold: 'saving' } }]);
     await page.getByRole('button', { name: 'Settings' }).click();
-    expect(await heard(page)).not.toContain('Squeeze');   // the page behind is out of reach
-    await page.evaluate(() => window.squeeze.engine.release('a.png'));
+    expect(await heard(page)).not.toContain('Bloodpix');   // the page behind is out of reach
+    await page.evaluate(() => window.bloodpix.engine.release('a.png'));
     await expect.poll(() => heard(page)).toContain('1 picture done, 1 MB smaller');
 
     // The same words a second time must be a new message, or they go unsaid.
@@ -551,7 +551,7 @@ test.describe('rows', () => {
     expect(await heard(page)).toContain('1 picture done, 1 MB smaller');
 
     await page.keyboard.press('Escape');
-    await expect.poll(() => heard(page)).toContain('Squeeze');
+    await expect.poll(() => heard(page)).toContain('Bloodpix');
     await expect(page.locator('.app > [aria-live]')).toHaveCount(1);
   });
 
@@ -626,7 +626,7 @@ test.describe('for everyone', () => {
     await page.keyboard.press('Space');
     await tabTo('Save all as zip');
     await page.keyboard.press('Enter');
-    await expect(page.locator('body')).toHaveAttribute('data-saved', 'a-small.jpg;squeezed-pictures.zip;');
+    await expect(page.locator('body')).toHaveAttribute('data-saved', 'a-small.jpg;bloodpix-pictures.zip;');
   });
 
   for (const [width, height] of [[1280, 800], [640, 400], [320, 640]] as const) {

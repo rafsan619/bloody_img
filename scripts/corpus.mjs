@@ -27,7 +27,7 @@ const PHOTOS = [
 ];
 
 if (want.has('photos')) {
-  const headers = { 'User-Agent': 'squeeze-corpus-script/1.0' };
+  const headers = { 'User-Agent': 'bloodpix-corpus-script/1.0' };
   const rows = [];
   for (const [name, title, original] of PHOTOS) {
     const q = new URLSearchParams({ action: 'query', format: 'json', titles: title, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '1920', iiextmetadatafilter: 'LicenseShortName|Artist' });

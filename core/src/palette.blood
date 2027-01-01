@@ -1,7 +1,7 @@
 /// Choosing a small palette for a picture. Boxes are split where that lowers
 /// the squared error most (after Wu, 1991), then refined with k-means (Lloyd).
 /// All sums use premultiplied colours, so hidden colours never count.
-namespace squeeze.palette
+namespace bloodpix.palette
 
 /// Colours are r | g<<8 | b<<16 | a<<24, not premultiplied. `error` is in
 /// thousandths of the mean squared error per channel, over visible pixels.
@@ -42,7 +42,7 @@ pub fn max_error(quality: u32) -> u64 {
 
 /// How different two colours look, on black plus on white.
 pub fn distance(a: u32, b: u32) -> u32 {
-    squeeze.palette_near.between(squeeze.palette_near.premultiply(a), squeeze.palette_near.premultiply(b))
+    bloodpix.palette_near.between(bloodpix.palette_near.premultiply(a), bloodpix.palette_near.premultiply(b))
 }
 
 /// Spreads colours over a table. Thorough, so that no ordinary set of colours
@@ -59,7 +59,7 @@ priv const EXACT_BITS: u8 = 10
 
 /// The picture as it is, if it has at most 256 colours. All fully see-through
 /// pixels count as one colour.
-pub fn exact(img: view image.Image) -> Option<squeeze.png_out.Indexed> {
+pub fn exact(img: view image.Image) -> Option<bloodpix.png_out.Indexed> {
     let px = img.pixels.view_of()
     let total = px.len() / 4
     let palette: Vec<u32> = []
@@ -85,7 +85,7 @@ pub fn exact(img: view image.Image) -> Option<squeeze.png_out.Indexed> {
         }
         out[i] = index
     }
-    .Some(squeeze.png_out.Indexed { w: img.w, h: img.h, palette: move palette, indices: move indices })
+    .Some(bloodpix.png_out.Indexed { w: img.w, h: img.h, palette: move palette, indices: move indices })
 }
 
 /// Totals for a group of pixels: enough to work out its error to any colour.
@@ -101,7 +101,7 @@ priv struct Sums {
 }
 
 @inline
-priv fn own_square(p: u32) -> u64 { squeeze.palette_near.between(p, 0).to_u64() }
+priv fn own_square(p: u32) -> u64 { bloodpix.palette_near.between(p, 0).to_u64() }
 
 @inline
 priv fn Sums.add(mut s: Sums, more: Sums) {
@@ -243,7 +243,7 @@ priv fn histogram(img: view image.Image) -> Histogram {
         let run = i - from
         // Left and right: all but the two ends have both.
         let n = if run == 1 { same * EVEN_WEIGHT + alone } else { (same + 2 * (run - 1)) * EVEN_WEIGHT }
-        let p = squeeze.palette_near.premultiply(c)
+        let p = bloodpix.palette_near.premultiply(c)
         h.visible += run
         h.add(p, Sums {
             count: n,
@@ -383,7 +383,7 @@ priv fn Search.starting(s: view Search, count: u64) -> Vec<u32> {
 
 /// Sends every bin to its nearest colour. Returns what each colour got, and the
 /// total error.
-priv fn assign(bins: [Bin], near: view squeeze.palette_near.Near, mut homes: [u32]) -> (Vec<Sums>, u64) {
+priv fn assign(bins: [Bin], near: view bloodpix.palette_near.Near, mut homes: [u32]) -> (Vec<Sums>, u64) {
     let groups: Vec<Sums> = Vec.filled(near.colours.len(), Sums {})
     for i in 0..bins.len() {
         let home = near.find(bins[i].mean, homes[i].to_u64())
@@ -406,7 +406,7 @@ priv fn Search.refine(s: view Search, count: u64, goal: u64) -> (Vec<u32>, u64) 
     let best: Vec<u32> = []
     let least = std.u64.MAX
     for round in 0..=MAX_ROUNDS {
-        let near = squeeze.palette_near.Near.new(colours)
+        let near = bloodpix.palette_near.Near.new(colours)
         let (groups, total) = assign(bins, near, mut homes)
         if total >= least { break }
         let gain = least - total
@@ -428,13 +428,13 @@ priv fn Search.refine(s: view Search, count: u64, goal: u64) -> (Vec<u32>, u64) 
 /// anything in the palette, worst first. They are too small to matter to the
 /// average, but a red badge that turns brown is easy to see.
 priv fn keep_details(bins: [Bin], step: u32, mut colours: Vec<u32>) {
-    let near = squeeze.palette_near.Near.new(colours)
+    let near = bloodpix.palette_near.Near.new(colours)
     let means: Vec<u32> = []
     let gaps: Vec<u32> = []
     let own: Vec<u32> = []
     for bin in bins {
         if bin.sums.count < DETAIL_COUNT { continue }
-        let gap = squeeze.palette_near.between(bin.mean, near.colours[near.find(bin.mean, 0)])
+        let gap = bloodpix.palette_near.between(bin.mean, near.colours[near.find(bin.mean, 0)])
         if gap <= step { continue }
         means.push(bin.mean)
         gaps.push(gap)
@@ -446,7 +446,7 @@ priv fn keep_details(bins: [Bin], step: u32, mut colours: Vec<u32>) {
         if gaps.len() == 0 || gaps[worst] <= step { break }
         colours.push(own[worst])
         let added = means[worst]
-        for i in 0..gaps.len() { gaps[i] = std.num.min<u32>(gaps[i], squeeze.palette_near.between(means[i], added)) }
+        for i in 0..gaps.len() { gaps[i] = std.num.min<u32>(gaps[i], bloodpix.palette_near.between(means[i], added)) }
         gaps[worst] = 0
     }
 }
@@ -484,6 +484,6 @@ pub fn choose(img: view image.Image, limit: u64) -> Option<Palette> {
     let step = std.num.min<u64>(limit * 18 * DETAIL_STEP / 1000, 2_000_000).to_u32()
     keep_details(search.h.bins, step, mut colours)
     let homes: Vec<u32> = Vec.filled(search.h.bins.len(), 0)
-    let (_, total) = assign(search.h.bins, squeeze.palette_near.Near.new(colours), mut homes)
+    let (_, total) = assign(search.h.bins, bloodpix.palette_near.Near.new(colours), mut homes)
     .Some(Palette { colours: move colours, error: total * 1000 / scale })
 }

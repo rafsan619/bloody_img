@@ -1,6 +1,6 @@
 /// The picture compressor's WebAssembly module.
 Package {
-    name: "squeeze"
+    name: "bloodpix"
     src: "src"
     caps: []
     deps: [Dep { name: "image" }]

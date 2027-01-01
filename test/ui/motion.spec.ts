@@ -24,7 +24,7 @@ test.describe('with less motion', () => {
     await open(page);
     await drop(page, [{ name: 'a.png' }, { name: 'b.png', plan: { hold: 'saving' } }]);
     await expect(row(page, 'a.png')).toContainText('% less');
-    await page.evaluate(() => window.squeeze.engine.release('b.png'));
+    await page.evaluate(() => window.bloodpix.engine.release('b.png'));
     await page.getByRole('button', { name: 'Compare a.png' }).click();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'How to check' }).click();
@@ -45,7 +45,7 @@ test('only pictures being worked on show it', async ({ page }) => {
   await open(page);
   await drop(page, Array.from({ length: 12 }, (_, i) => ({ name: `${i}.png`, plan: { hold: 'saving' as const } })));
   await expect(page.locator('.row.running')).toHaveCount(4);
-  await page.evaluate(() => { for (let i = 0; i < 12; i++) window.squeeze.engine.release(`${i}.png`); });
+  await page.evaluate(() => { for (let i = 0; i < 12; i++) window.bloodpix.engine.release(`${i}.png`); });
   await expect(page.locator('.row.running')).toHaveCount(0);
 });
 

@@ -11,7 +11,7 @@ const engine = new FakeEngine({
 });
 
 declare global {
-  interface Window { squeeze: { engine: FakeEngine; collectFiles: typeof collectFiles } }
+  interface Window { bloodpix: { engine: FakeEngine; collectFiles: typeof collectFiles } }
 }
-window.squeeze = { engine, collectFiles };
+window.bloodpix = { engine, collectFiles };
 startApp(document.getElementById('app')!, engine);

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.webp" alt="Squeeze: smaller pictures, made in your browser. Ten screenshots went from 1,459 KB to 425 KB." width="100%">
+  <img src="docs/images/banner.webp" alt="Bloodpix: smaller pictures, made in your browser. Ten screenshots went from 1,459 KB to 425 KB." width="100%">
 </p>
 
 <p align="center">
@@ -54,11 +54,11 @@ Measured at quality 80. Every picture is listed in [Gate 2](docs/results/gate2.m
 | [MozJPEG](https://github.com/mozilla/mozjpeg), ten photos at equal brightness detail | About the same size. MozJPEG keeps colour slightly better |
 | The jSquash and Squoosh modules for the same jobs | 298 KB against 434 KB gzipped. They do more: stronger JPEG and lossy WebP |
 
-sharp still wins on some pictures, by up to 12%. And a photo saved as PNG shrinks far less than it would as a JPEG, so Squeeze offers that with one click. Ten photos saved as PNG came out 86 to 94% smaller that way.
+sharp still wins on some pictures, by up to 12%. And a photo saved as PNG shrinks far less than it would as a JPEG, so Bloodpix offers that with one click. Ten photos saved as PNG came out 86 to 94% smaller that way.
 
 ## Next to other tools
 
-| | Squeeze | [Squoosh](https://github.com/GoogleChromeLabs/squoosh) | [TinyPNG](https://tinypng.com) | [MAZANOKE](https://github.com/civilblur/mazanoke) |
+| | Bloodpix | [Squoosh](https://github.com/GoogleChromeLabs/squoosh) | [TinyPNG](https://tinypng.com) | [MAZANOKE](https://github.com/civilblur/mazanoke) |
 |---|---|---|---|---|
 | Files stay on your device | Yes | Yes | No, uploaded | Yes |
 | Many pictures at once | Yes | One at a time | Yes | Yes |
@@ -128,4 +128,6 @@ Found a picture that comes out wrong, or bigger than it should? That is the most
 
 ## Licence
 
-[MIT](LICENSE). Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The fonts, Anybody and Atkinson Hyperlegible Next, are under the SIL Open Font License 1.1, and the test photos are [CC0](test/corpus/SOURCES.md). "Squeeze" is a working name.
+[MIT](LICENSE). Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The fonts, Anybody and Atkinson Hyperlegible Next, are under the SIL Open Font License 1.1, and the test photos are [CC0](test/corpus/SOURCES.md).
+
+Bloodpix is an independent project. It is not part of the Blood language, and not affiliated with the people who make it.

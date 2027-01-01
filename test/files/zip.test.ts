@@ -27,7 +27,7 @@ function listed(root: string): string[] {
 
 /** Zips the files, unpacks them with another program, and compares every name and byte. */
 async function unpacks(of: typeof files, unpack: (zip: string, out: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), 'squeeze-zip-'));
+  const dir = mkdtempSync(join(tmpdir(), 'bloodpix-zip-'));
   try {
     const out = join(dir, 'out');
     mkdirSync(out);
@@ -65,8 +65,8 @@ test('zip opens with Windows PowerShell, every name and byte intact', { skip: !w
   await unpacks(files, (zip, out) =>
     execFileSync(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:SQUEEZE_ZIP -DestinationPath $env:SQUEEZE_OUT'],
-      { stdio: 'pipe', env: { ...process.env, SQUEEZE_ZIP: zip, SQUEEZE_OUT: out, PSModulePath: '' } },
+      ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:BLOODPIX_ZIP -DestinationPath $env:BLOODPIX_OUT'],
+      { stdio: 'pipe', env: { ...process.env, BLOODPIX_ZIP: zip, BLOODPIX_OUT: out, PSModulePath: '' } },
     ),
   );
 });

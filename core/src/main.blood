@@ -1,4 +1,4 @@
-namespace squeeze
+namespace bloodpix
 
 // Status codes shared with src/core/codec.ts.
 priv const OK: i32 = 0
@@ -157,7 +157,7 @@ pub fn sq_resize(pic: u64, w: u32, h: u32) -> i32 {
 }
 
 priv fn turn_pic(mut p: Pic, orientation: u32) -> i32 {
-    let .Some(upright) = squeeze.turn.turn(p.img, orientation) else { return BAD_ARGUMENT }
+    let .Some(upright) = bloodpix.turn.turn(p.img, orientation) else { return BAD_ARGUMENT }
     p.img = move upright
     OK
 }
@@ -181,8 +181,8 @@ priv const JPEG_METHOD: u8 = 3
 pub struct Saved { bytes: Vec<u8>, method: u8 = LOSSLESS, photo: bool = false, colours: u64 = 0 }
 
 priv enum Palettes {
-    Exact(squeeze.png_out.Indexed),
-    Reduced(squeeze.png_out.Indexed),
+    Exact(bloodpix.png_out.Indexed),
+    Reduced(bloodpix.png_out.Indexed),
     /// Too many colours, and reducing them was not asked for.
     Unwanted,
     /// Too many colours to reduce without it showing.
@@ -192,37 +192,37 @@ priv enum Palettes {
 /// The picture in at most 256 colours, if it has no more or `quality` lets it lose some.
 /// An exact palette is never reduced further, so saving a result again loses nothing more.
 priv fn palette_for(img: view image.Image, quality: u32) -> Palettes {
-    match squeeze.palette.exact(img) {
+    match bloodpix.palette.exact(img) {
         .Some(ix) => return .Exact(move ix),
         .None => {},
     }
     if quality >= 100 { return .Unwanted }
-    let .Some(pal) = squeeze.palette.choose(img, squeeze.palette.max_error(quality)) else { return .Photo }
-    .Reduced(squeeze.palette_map.apply(img, pal, squeeze.palette_map.strength_for(img)))
+    let .Some(pal) = bloodpix.palette.choose(img, bloodpix.palette.max_error(quality)) else { return .Photo }
+    .Reduced(bloodpix.palette_map.apply(img, pal, bloodpix.palette_map.strength_for(img)))
 }
 
 /// The smaller of the palette file, if there is one, and the lossless file.
 priv fn encode_png(img: view image.Image, quality: u32) -> Saved {
-    let level = squeeze.png_out.level_for(img.pixels.len() / 4)
+    let level = bloodpix.png_out.level_for(img.pixels.len() / 4)
     let small = Saved { bytes: [] }
     match palette_for(img, quality) {
         .Exact(ix) => {
-            small = Saved { bytes: squeeze.png_out.write_indexed(ix, level) ?? [], method: EXACT_PALETTE, colours: ix.palette.len() }
+            small = Saved { bytes: bloodpix.png_out.write_indexed(ix, level) ?? [], method: EXACT_PALETTE, colours: ix.palette.len() }
         },
         .Reduced(ix) => {
-            small = Saved { bytes: squeeze.png_out.write_indexed(ix, level) ?? [], method: REDUCED_PALETTE, colours: ix.palette.len() }
+            small = Saved { bytes: bloodpix.png_out.write_indexed(ix, level) ?? [], method: REDUCED_PALETTE, colours: ix.palette.len() }
         },
         .Unwanted => {},
         .Photo => { small.photo = true },
     }
-    let whole = squeeze.png_out.write_truecolour(img, level)
+    let whole = bloodpix.png_out.write_truecolour(img, level)
     if small.bytes.len() > 0 && small.bytes.len() <= whole.len() { return small }
     Saved { bytes: move whole, photo: small.photo }
 }
 
 /// Takes the reduced picture, so that it is gone before the next copy is made.
-priv fn webp_from(move ix: squeeze.png_out.Indexed) -> Vec<u8> fails { image.Error } {
-    let fewer = squeeze.palette_map.to_image(ix)
+priv fn webp_from(move ix: bloodpix.png_out.Indexed) -> Vec<u8> fails { image.Error } {
+    let fewer = bloodpix.palette_map.to_image(ix)
     // Copied to a buffer of its own size: the encoder leaves a lot of room behind it.
     let roomy = image.webp_encode(fewer)?
     roomy.view_of().to_vec()
@@ -262,7 +262,7 @@ priv fn plain_jpeg(img: view image.Image, quality: u32) -> Vec<u8> fails { image
 priv fn encode_jpeg(img: view image.Image, quality: u32) -> Saved fails { image.Error } {
     // The white-backed copy is gone before the tables are fitted, which needs room too.
     let plain = plain_jpeg(img, quality)?
-    match squeeze.jpeg_opt.optimise(plain) {
+    match bloodpix.jpeg_opt.optimise(plain) {
         .Some(fitted) => Saved { bytes: move fitted, method: JPEG_METHOD },
         .None => Saved { bytes: move plain, method: JPEG_METHOD },
     }

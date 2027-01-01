@@ -1,4 +1,4 @@
-namespace squeeze.palette.tests
+namespace bloodpix.palette.tests
 
 /// Repeatable random numbers.
 struct Dice { state: u64 }
@@ -65,25 +65,25 @@ fn measured(img: view image.Image, colours: [u32]) -> u64 {
         if c >> 24 == 0 { continue }
         seen += 1
         let best = std.u32.MAX
-        for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
+        for p in colours { best = std.num.min<u32>(best, bloodpix.palette.distance(c, p)) }
         total += best.to_u64()
     }
     total * 1000 / (18 * seen)
 }
 
 test "exact" {
-    let .Some(ix) = squeeze.palette.exact(different(256)) else { assert false; return }
+    let .Some(ix) = bloodpix.palette.exact(different(256)) else { assert false; return }
     assert ix.palette.len() == 256
     let same = true
     for i in 0..256u64 {
         if ix.palette[ix.indices[i].to_u64()] != (0xff00_0000 | i.to_u32()) { same = false }
     }
     assert same
-    assert squeeze.palette.exact(different(257)) is .None
+    assert bloodpix.palette.exact(different(257)) is .None
 }
 
 test "exact joins all see-through pixels" {
-    let .Some(ix) = squeeze.palette.exact(picture(4, 1, [0x0012_3456u32, 0xff00_0001, 0x00ff_ffff, 0x0000_0000])) else { assert false; return }
+    let .Some(ix) = bloodpix.palette.exact(picture(4, 1, [0x0012_3456u32, 0xff00_0001, 0x00ff_ffff, 0x0000_0000])) else { assert false; return }
     assert ix.w == 4 && ix.h == 1
     assert ix.palette.len() == 2
     assert ix.indices[0] == ix.indices[2] && ix.indices[0] == ix.indices[3]
@@ -92,14 +92,14 @@ test "exact joins all see-through pixels" {
 }
 
 test "max_error" {
-    assert squeeze.palette.max_error(80) == 4500
-    assert squeeze.palette.max_error(85) == 3845
-    assert squeeze.palette.max_error(0) == 71290
-    assert squeeze.palette.max_error(100) == 2260
+    assert bloodpix.palette.max_error(80) == 4500
+    assert bloodpix.palette.max_error(85) == 3845
+    assert bloodpix.palette.max_error(0) == 71290
+    assert bloodpix.palette.max_error(100) == 2260
 }
 
 test "distance" {
-    assert squeeze.palette.distance(0xff00_0000, 0xffff_ffff) == 1_170_450
+    assert bloodpix.palette.distance(0xff00_0000, 0xffff_ffff) == 1_170_450
     let d = Dice { state: 3 }
     let same = true
     let symmetric = true
@@ -107,9 +107,9 @@ test "distance" {
     for _ in 0..200u64 {
         let a = d.roll(4_294_967_296).to_u32()
         let b = d.roll(4_294_967_296).to_u32()
-        if squeeze.palette.distance(a, a) != 0 { same = false }
-        if squeeze.palette.distance(a, b) != squeeze.palette.distance(b, a) { symmetric = false }
-        if squeeze.palette.distance(a & 0x00ff_ffff, b & 0x00ff_ffff) != 0 { clear = false }
+        if bloodpix.palette.distance(a, a) != 0 { same = false }
+        if bloodpix.palette.distance(a, b) != bloodpix.palette.distance(b, a) { symmetric = false }
+        if bloodpix.palette.distance(a & 0x00ff_ffff, b & 0x00ff_ffff) != 0 { clear = false }
     }
     assert same
     assert symmetric
@@ -117,12 +117,12 @@ test "distance" {
 }
 
 test "four flat colours" {
-    let .Some(pal) = squeeze.palette.choose(nearly_flat(), squeeze.palette.max_error(80)) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(nearly_flat(), bloodpix.palette.max_error(80)) else { assert false; return }
     assert pal.colours.len() >= 4 && pal.colours.len() <= 8
 }
 
 test "solid stays solid" {
-    let .Some(pal) = squeeze.palette.choose(ramp(true), 81_860) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(ramp(true), 81_860) else { assert false; return }
     assert pal.colours.len() > 4
     let solid = true
     for c in pal.colours { if c >> 24 != 255 { solid = false } }
@@ -130,14 +130,14 @@ test "solid stays solid" {
 }
 
 test "see-through stays see-through" {
-    let .Some(pal) = squeeze.palette.choose(ramp(false), 81_860) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(ramp(false), 81_860) else { assert false; return }
     let clear: u64 = 0
     for c in pal.colours { if c == 0 { clear += 1 } }
     assert clear == 1
 }
 
 test "a picture with nothing to see needs one colour" {
-    let .Some(pal) = squeeze.palette.choose(picture(3, 1, [0x0000_00ffu32, 0x0000_ff00, 0x00ff_0000]), 5170) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(picture(3, 1, [0x0000_00ffu32, 0x0000_ff00, 0x00ff_0000]), 5170) else { assert false; return }
     assert pal.colours.len() == 1 && pal.colours[0] == 0 && pal.error == 0
 }
 
@@ -145,7 +145,7 @@ test "the promised error holds for every pixel" {
     for solid in [true, false] {
         let img = ramp(solid)
         for limit in [163_340u64, 81_860] {
-            let .Some(pal) = squeeze.palette.choose(img, limit) else { assert false; return }
+            let .Some(pal) = bloodpix.palette.choose(img, limit) else { assert false; return }
             assert pal.error <= limit
             // Pixels pick their own nearest colour, so they can only do better.
             assert measured(img, pal.colours) <= pal.error
@@ -155,8 +155,8 @@ test "the promised error holds for every pixel" {
 
 test "a looser limit needs fewer colours" {
     let img = ramp(true)
-    let .Some(low) = squeeze.palette.choose(img, 163_340) else { assert false; return }
-    let .Some(high) = squeeze.palette.choose(img, 81_860) else { assert false; return }
+    let .Some(low) = bloodpix.palette.choose(img, 163_340) else { assert false; return }
+    let .Some(high) = bloodpix.palette.choose(img, 81_860) else { assert false; return }
     assert low.colours.len() + 10 < high.colours.len()
 }
 
@@ -164,13 +164,13 @@ test "noise is refused" {
     let d = Dice { state: 11 }
     let colours: Vec<u32> = []
     for _ in 0..128u64 * 128 { colours.push(0xff00_0000 | d.roll(16_777_216).to_u32()) }
-    assert squeeze.palette.choose(picture(128, 128, colours), squeeze.palette.max_error(99)) is .None
+    assert bloodpix.palette.choose(picture(128, 128, colours), bloodpix.palette.max_error(99)) is .None
 }
 
 test "same input, same palette" {
     let limit = 81_860
-    let .Some(one) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
-    let .Some(two) = squeeze.palette.choose(ramp(false), limit) else { assert false; return }
+    let .Some(one) = bloodpix.palette.choose(ramp(false), limit) else { assert false; return }
+    let .Some(two) = bloodpix.palette.choose(ramp(false), limit) else { assert false; return }
     assert one.colours == two.colours
     assert one.error == two.error
 }
@@ -180,15 +180,15 @@ test "nearest agrees with a plain search" {
     for count in [1u64, 2, 17, 100] {
         let colours: Vec<u32> = []
         for _ in 0..count { colours.push(d.roll(4_294_967_296).to_u32()) }
-        let near = squeeze.palette_near.Near.new(colours)
+        let near = bloodpix.palette_near.Near.new(colours)
         let agree = true
         let start: u64 = 0
         for _ in 0..200u64 {
             let c = d.roll(4_294_967_296).to_u32()
-            start = near.find(squeeze.palette_near.premultiply(c), start)
+            start = near.find(bloodpix.palette_near.premultiply(c), start)
             let best = std.u32.MAX
-            for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
-            if squeeze.palette.distance(c, colours[start]) != best { agree = false }
+            for p in colours { best = std.num.min<u32>(best, bloodpix.palette.distance(c, p)) }
+            if bloodpix.palette.distance(c, colours[start]) != best { agree = false }
         }
         assert agree
     }
@@ -202,7 +202,7 @@ test "a small even area keeps its colour" {
             colours.push(if y < 8 && x < 16 { 0xffc4_d4dc } else if y < 8 && x >= 48 { 0xffcc_d8d0 } else { 0xffff_ffff })
         }
     }
-    let .Some(pal) = squeeze.palette.choose(picture(64, 64, colours), 5170) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(picture(64, 64, colours), 5170) else { assert false; return }
     assert pal.colours.len() == 3
 }
 
@@ -210,7 +210,7 @@ test "refining keeps every colour in use" {
     // Two tight clusters far apart, and room for more colours than that.
     let colours: Vec<u32> = []
     for i in 0..64u32 { colours.push(if i % 2 == 0 { 0xff00_0000 } else { 0xffff_ffff }) }
-    let .Some(pal) = squeeze.palette.choose(picture(64, 1, colours), 0) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(picture(64, 1, colours), 0) else { assert false; return }
     assert pal.colours.len() == 2 && pal.error == 0
 }
 
@@ -228,7 +228,7 @@ fn with_red(x0: u64, y0: u64, w: u64, h: u64) -> image.Image {
 }
 
 fn keeps_red(img: view image.Image) -> bool {
-    let .Some(pal) = squeeze.palette.choose(img, 100_000) else { return false }
+    let .Some(pal) = bloodpix.palette.choose(img, 100_000) else { return false }
     pal.colours.len() == 3 && pal.colours.contains(0xff1f_1de1)
 }
 
@@ -237,7 +237,7 @@ test "a thin vertical line keeps its colour" { assert keeps_red(with_red(20, 20,
 test "a thin horizontal line keeps its colour" { assert keeps_red(with_red(20, 20, 12, 1)) }
 
 test "a few stray pixels don't get their own colour" {
-    let .Some(pal) = squeeze.palette.choose(with_red(20, 20, 1, 1), 100_000) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(with_red(20, 20, 1, 1), 100_000) else { assert false; return }
     assert pal.colours.len() == 2
 }
 
@@ -245,13 +245,13 @@ test "close shades stay apart" {
     // 208 greys and near greys, which share bins when low bits are dropped.
     let colours: Vec<u32> = []
     for i in 0..208u32 { colours.push(0xff00_0000 | (150 + i % 104) | ((150 + i % 104) << 8) | ((150 + i % 104 + i / 104) << 16)) }
-    let .Some(pal) = squeeze.palette.choose(picture(208, 1, colours), 0) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(picture(208, 1, colours), 0) else { assert false; return }
     assert pal.colours.len() == 208 && pal.error == 0
 }
 
 test "the search and refining do their job" {
     // Pinned: more colours or more error than this means a step went missing.
-    let .Some(pal) = squeeze.palette.choose(ramp(true), 81_860) else { assert false; return }
+    let .Some(pal) = bloodpix.palette.choose(ramp(true), 81_860) else { assert false; return }
     assert pal.colours.len() == 48
     assert pal.error == 80_544
 }

@@ -1,4 +1,4 @@
-namespace squeeze.jpeg_opt
+namespace bloodpix.jpeg_opt
 
 // Our encoder uses the same Huffman tables for every picture. This writes the
 // same symbols again with tables made for this one: smaller, and not one

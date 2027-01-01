@@ -1,7 +1,7 @@
 // For the day a broken version was published and people can't get past it.
 // Publish this in place of sw.js. It removes everything that was kept for this
 // site's folder and opens the page afresh. Then publish a good version as usual.
-const MINE = `squeeze ${new URL('./', location).pathname} `;
+const MINE = `bloodpix ${new URL('./', location).pathname} `;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {

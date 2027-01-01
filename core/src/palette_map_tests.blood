@@ -1,4 +1,4 @@
-namespace squeeze.palette_map.tests
+namespace bloodpix.palette_map.tests
 
 /// Repeatable random numbers.
 struct Dice { state: u64 }
@@ -15,8 +15,8 @@ fn picture(w: u32, h: u32, colours: [u32]) -> image.Image {
     image.Image { w, h, pixels: move pixels }
 }
 
-fn palette(move colours: Vec<u32>) -> squeeze.palette.Palette {
-    squeeze.palette.Palette { colours: move colours, error: 0 }
+fn palette(move colours: Vec<u32>) -> bloodpix.palette.Palette {
+    bloodpix.palette.Palette { colours: move colours, error: 0 }
 }
 
 fn noise(w: u32, h: u32, seed: u64) -> image.Image {
@@ -31,21 +31,21 @@ test "nearest without dithering" {
     let d = Dice { state: 2 }
     let colours: Vec<u32> = []
     for _ in 0..64u64 { colours.push(d.roll(4_294_967_296).to_u32()) }
-    let ix = squeeze.palette_map.apply(img, palette(colours.clone()), 0)
+    let ix = bloodpix.palette_map.apply(img, palette(colours.clone()), 0)
     assert ix.w == 50 && ix.h == 20 && ix.indices.len() == 1000
     let wrong: u64 = 0
     for i in 0..1000u64 {
         let c = std.bytes.load_u32_le(img.pixels, i * 4)
         let best = std.u32.MAX
-        for p in colours { best = std.num.min<u32>(best, squeeze.palette.distance(c, p)) }
-        if squeeze.palette.distance(c, colours[ix.indices[i].to_u64()]) != best { wrong += 1 }
+        for p in colours { best = std.num.min<u32>(best, bloodpix.palette.distance(c, p)) }
+        if bloodpix.palette.distance(c, colours[ix.indices[i].to_u64()]) != best { wrong += 1 }
     }
     assert wrong == 0
 }
 
 test "dithering keeps the average" {
     let greys: Vec<u32> = Vec.filled(64 * 64, 0xff64_6464)
-    let ix = squeeze.palette_map.apply(picture(64, 64, greys), palette([0xff00_0000u32, 0xffff_ffff]), 16)
+    let ix = bloodpix.palette_map.apply(picture(64, 64, greys), palette([0xff00_0000u32, 0xffff_ffff]), 16)
     let whites: u64 = 0
     for i in ix.indices { whites += i.to_u64() }
     let average = whites * 255 / 4096
@@ -56,7 +56,7 @@ test "a colour the palette has is left alone" {
     // Grey needs dithering, the black next to it does not.
     let colours: Vec<u32> = []
     for _ in 0..32u64 { for x in 0..32u64 { colours.push(if x < 16 { 0xff64_6464 } else { 0xff00_0000 }) } }
-    let ix = squeeze.palette_map.apply(picture(32, 32, colours), palette([0xff00_0000u32, 0xffff_ffff]), 16)
+    let ix = bloodpix.palette_map.apply(picture(32, 32, colours), palette([0xff00_0000u32, 0xffff_ffff]), 16)
     let speckles: u64 = 0
     let whites: u64 = 0
     for i in 0..1024u64 {
@@ -77,8 +77,8 @@ test "no speckles in see-through areas" {
         }
     }
     let colours: Vec<u32> = [0xff00_0000u32, 0x0000_0000, 0xffff_ffff]
-    let one = squeeze.palette_map.apply(picture(32, 32, hidden), palette(colours.clone()), 16)
-    let two = squeeze.palette_map.apply(picture(32, 32, plain), palette(move colours), 16)
+    let one = bloodpix.palette_map.apply(picture(32, 32, hidden), palette(colours.clone()), 16)
+    let two = bloodpix.palette_map.apply(picture(32, 32, plain), palette(move colours), 16)
     let speckles: u64 = 0
     let holes: u64 = 0
     for i in 0..1024u64 {
@@ -97,7 +97,7 @@ test "see-through pixels pass no error on" {
     // to turn it white.
     let colours: Vec<u32> = []
     for _ in 0..40u64 { colours.push(0x0000_0000); colours.push(0xff50_5050) }
-    let ix = squeeze.palette_map.apply(picture(2, 40, colours), palette([0x0000_0000u32, 0xff00_0000, 0xffff_ffff]), 16)
+    let ix = bloodpix.palette_map.apply(picture(2, 40, colours), palette([0x0000_0000u32, 0xff00_0000, 0xffff_ffff]), 16)
     let whites: u64 = 0
     for i in ix.indices { if i == 2 { whites += 1 } }
     assert whites == 0
@@ -106,23 +106,23 @@ test "see-through pixels pass no error on" {
 test "is_flat" {
     let blocks: Vec<u32> = []
     for y in 0..32u32 { for x in 0..32u32 { blocks.push(if (x / 8 + y / 8) % 2 == 0 { 0xff10_2030 } else { 0xffe0_d0c0 }) } }
-    assert squeeze.palette_map.is_flat(picture(32, 32, blocks))
-    assert !squeeze.palette_map.is_flat(noise(32, 32, 9))
+    assert bloodpix.palette_map.is_flat(picture(32, 32, blocks))
+    assert !bloodpix.palette_map.is_flat(noise(32, 32, 9))
 }
 
 test "is_flat needs half the pixels" {
     // Rows of pairs: every second pixel equals the one before it.
     let pairs: Vec<u32> = []
     for x in 0..64u32 { pairs.push(0xff00_0000 | (x / 2)) }
-    assert squeeze.palette_map.is_flat(picture(64, 1, pairs))
+    assert bloodpix.palette_map.is_flat(picture(64, 1, pairs))
     pairs[1] = 0xffff_ffff
-    assert !squeeze.palette_map.is_flat(picture(64, 1, pairs))
+    assert !bloodpix.palette_map.is_flat(picture(64, 1, pairs))
 }
 
 test "to_image" {
     let colours: Vec<u32> = [0xff01_0203u32, 0x8004_0506, 0x0000_0000]
-    let ix = squeeze.png_out.Indexed { w: 3, h: 2, palette: move colours, indices: [0u8, 1, 2, 2, 1, 0] }
-    let img = squeeze.palette_map.to_image(ix)
+    let ix = bloodpix.png_out.Indexed { w: 3, h: 2, palette: move colours, indices: [0u8, 1, 2, 2, 1, 0] }
+    let img = bloodpix.palette_map.to_image(ix)
     assert img.w == 3 && img.h == 2 && img.pixels.len() == 24
     let same = true
     for i in 0..6u64 {
@@ -133,7 +133,7 @@ test "to_image" {
 
 test "the dither pattern" {
     let greys: Vec<u32> = Vec.filled(8 * 4, 0xff64_6464)
-    let ix = squeeze.palette_map.apply(picture(8, 4, greys), palette([0xff00_0000u32, 0xffff_ffff]), 16)
+    let ix = bloodpix.palette_map.apply(picture(8, 4, greys), palette([0xff00_0000u32, 0xffff_ffff]), 16)
     let drawn: str = ""
     for i in 0..32u64 {
         if i > 0 && i % 8 == 0 { drawn.push("/") }
@@ -146,10 +146,10 @@ test "is_flat ignores hidden colours" {
     let d = Dice { state: 4 }
     let colours: Vec<u32> = []
     for _ in 0..256u64 { colours.push(d.roll(16_777_216).to_u32()) }
-    assert squeeze.palette_map.is_flat(picture(16, 16, colours))
+    assert bloodpix.palette_map.is_flat(picture(16, 16, colours))
 }
 
 test "only pictures that aren't flat are dithered" {
-    assert squeeze.palette_map.strength_for(noise(16, 16, 3)) == 4
-    assert squeeze.palette_map.strength_for(picture(4, 4, Vec.filled(16, 0xff10_2030u32))) == 0
+    assert bloodpix.palette_map.strength_for(noise(16, 16, 3)) == 4
+    assert bloodpix.palette_map.strength_for(picture(4, 4, Vec.filled(16, 0xff10_2030u32))) == 0
 }

@@ -114,7 +114,7 @@ pub fn image_source(bytes: [u8], caps: Caps) -> Source fails { Error } {
     if bytes.len >= 4 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' {
         return webp_source(bytes, caps)?
     }
-    // squeeze: only PNG, JPEG and WebP are opened. See ORIGIN.md.
+    // bloodpix: only PNG, JPEG and WebP are opened. See ORIGIN.md.
     fail Error.Unsupported
 }
 
