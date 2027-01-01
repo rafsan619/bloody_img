@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Settings for the host, the worker itself, and pages that are not part of the app. */
-const SKIP = /^(_headers|404\.html|sw\.js|test\/)/;
+/** Settings for the host, the worker itself, and files that are not part of the app. */
+const SKIP = /^(_headers|404\.html|social\.png|sw\.js|test\/)/;
 
 export function writeServiceWorker(dist) {
   const files = readdirSync(dist, { recursive: true, withFileTypes: true })

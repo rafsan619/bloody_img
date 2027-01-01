@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rafsan619/bloody_img/actions/workflows/check.yml"><img src="https://github.com/rafsan619/bloody_img/actions/workflows/check.yml/badge.svg" alt="Checks"></a>
+  <a href="https://github.com/rafsan619/bloodpix/actions/workflows/check.yml"><img src="https://github.com/rafsan619/bloodpix/actions/workflows/check.yml/badge.svg" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-8E1B4F" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/core-298_KB_gzipped-17324D" alt="Core: 298 KB gzipped">
   <img src="https://img.shields.io/badge/uploads-none-1F6B4F" alt="Uploads: none">
@@ -74,14 +74,14 @@ Checked on 1 January 2027. If you need AVIF or HEIC, use one of the others.
 You need [Node 24](https://nodejs.org), Blood 0.0.28, and Clang with `wasm-ld`. [Windows setup](docs/setup-windows.md) takes you through it; for Linux, follow the steps in [check.yml](.github/workflows/check.yml).
 
 ```sh
-git clone https://github.com/rafsan619/bloody_img.git
-cd bloody_img
+git clone https://github.com/rafsan619/bloodpix.git
+cd bloodpix
 npm ci
 npm run build      # the finished site, in dist/
 npx vite preview   # open it
 ```
 
-No compiler? Every green [check](https://github.com/rafsan619/bloody_img/actions/workflows/check.yml) has the finished site attached as `site`. Unpack it and serve the folder with any web server.
+No compiler? Every green [check](https://github.com/rafsan619/bloodpix/actions/workflows/check.yml) has the finished site attached as `site`. Unpack it and serve the folder with any web server.
 
 ## How it works
 

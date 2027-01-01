@@ -127,11 +127,11 @@ test('the lock leaves WebAssembly alone, and nothing else that runs', async ({ p
 });
 
 test('works in a subfolder, as on GitHub Pages', async ({ page }) => {
-  site = await serve({ folder: '/bloody_img/' });
+  site = await serve({ folder: '/bloodpix/' });
   await open(page);
   await drop(page, ['screen-chart.png']);
   await expect(saveAll(page)).toBeEnabled();
-  expect(site.seen.filter((u) => !u.startsWith('/bloody_img/'))).toEqual([]);
+  expect(site.seen.filter((u) => !u.startsWith('/bloodpix/'))).toEqual([]);
 });
 
 test('every file the page needs is stored, and nothing else', async () => {
@@ -142,13 +142,13 @@ test('every file the page needs is stored, and nothing else', async () => {
   expect(files).toContain('./');
   for (const f of files) expect(existsSync(`dist/${f === './' ? 'index.html' : f}`), f).toBe(true);
   for (const kind of ['.wasm', '.css', '.js', '.woff2', '.svg']) expect(files.some((f) => f.endsWith(kind)), kind).toBe(true);
-  expect(files.filter((f) => /test|_headers|sw\.js|index\.html/.test(f))).toEqual([]);
+  expect(files.filter((f) => /test|_headers|sw\.js|index\.html|social/.test(f))).toEqual([]);
 });
 
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' });
 
-  for (const folder of ['/', '/bloody_img/']) test(`reloads and still compresses with the server gone, at ${folder}`, async ({ page }) => {
+  for (const folder of ['/', '/bloodpix/']) test(`reloads and still compresses with the server gone, at ${folder}`, async ({ page }) => {
     site = await serve({ folder });
     await open(page);
     await stored(page);

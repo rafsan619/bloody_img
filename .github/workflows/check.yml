@@ -125,11 +125,46 @@ jobs:
   site:
     needs: browsers
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: site-unchecked, path: site }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: site, path: site, if-no-files-found: error }
+
+      # Goes online only from main, and only if the owner has switched Pages on.
+      - name: See whether GitHub Pages is on
+        id: pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+            echo on=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Not published::To publish, open Settings, Pages, and set Source to GitHub Actions. Then run this again."
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.pages.outputs.on
+        with: { path: site }
+
+  publish:
+    needs: site
+    if: needs.site.outputs.pages
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write # proves to Pages where the files come from
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - run: echo "::notice title=Published::${{ steps.deploy.outputs.page_url }}"
 
   fuzz:
     if: github.event_name == 'schedule'

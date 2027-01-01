@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { writeServiceWorker } from './scripts/sw-files.mjs';
 
@@ -34,6 +34,7 @@ function privacy(): Plugin {
     },
     closeBundle() {
       writeFileSync('dist/licences.txt', licences());
+      copyFileSync('docs/images/social.png', 'dist/social.png');   // for links that are shared
       writeServiceWorker('dist');
     },
   };

@@ -7,9 +7,9 @@
   "author": "Rafsan Islam",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafsan619/bloody_img.git"
+    "url": "git+https://github.com/rafsan619/bloodpix.git"
   },
-  "bugs": "https://github.com/rafsan619/bloody_img/issues",
+  "bugs": "https://github.com/rafsan619/bloodpix/issues",
   "keywords": [
     "image-compression",
     "png",

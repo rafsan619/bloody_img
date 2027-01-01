@@ -4,8 +4,8 @@ Automatic checks cover Chromium, Firefox and WebKit on computers. These need a p
 
 ## Decide
 
-- [ ] The final name, and that it is free to use
-- [ ] Where it will live. Cloudflare Pages can send the security headers in `public/_headers`. GitHub Pages can't, and relies on the copy of the policy inside the page.
+- [x] The final name, and that it is free to use
+- [x] Where it will live: GitHub Pages for now. Cloudflare Pages can send the security headers in `public/_headers`. GitHub Pages can't, and relies on the copy of the policy inside the page.
 
 ## Real devices
 
