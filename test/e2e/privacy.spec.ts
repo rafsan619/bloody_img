@@ -108,6 +108,22 @@ test('How to check says only what is true', async ({ page }) => {
   await expect(button).toBeFocused();
 });
 
+test('the lock leaves WebAssembly alone, and nothing else that runs', async ({ page }) => {
+  site = await serve();
+  await open(page);
+  expect(await page.evaluate(async () => {
+    const empty = Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]);
+    const text = () => new Promise<string>((done) => {
+      const s = document.createElement('script');
+      s.textContent = 'window.ran = true';
+      document.head.append(s);
+      done('ran' in window ? 'ran' : 'blocked');
+    });
+    const evaluate = () => { try { return String((0, eval)('1')); } catch { return 'blocked'; } };
+    return [await WebAssembly.compile(empty).then(() => 'works', String), await text(), evaluate()];
+  })).toEqual(['works', 'blocked', 'blocked']);
+});
+
 test('works in a subfolder, as on GitHub Pages', async ({ page }) => {
   site = await serve({ folder: '/bloody_img/' });
   await open(page);

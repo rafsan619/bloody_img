@@ -1,9 +1,11 @@
 // Shuts the page off from the network once it has everything it needs.
 
 // Nothing may be fetched, sent or loaded any more. What is left is what the work
-// needs: pictures and workers made from data that is already here. No policy can
+// needs: pictures and workers made from data that is already here, and WebAssembly.
+// (Without that last one, whether pictures work depends on whether the browser
+// happens to reuse what it compiled before.) No policy can
 // forbid going to another page, or WebRTC. The app does neither.
-const LOCK = "default-src 'none'; connect-src 'none'; font-src 'none'; img-src blob:; worker-src blob:";
+const LOCK = "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; font-src 'none'; img-src blob:; worker-src blob:";
 const PROBE_MS = 1000;
 
 /**

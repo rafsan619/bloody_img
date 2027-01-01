@@ -1,0 +1,4 @@
+# The same line endings everywhere: results and hashes depend on the exact bytes.
+* text=auto eol=lf
+vendor/** linguist-vendored
+test/corpus/pages/** linguist-vendored
